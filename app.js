@@ -23,6 +23,31 @@
   const endLevel = document.getElementById("end-level");
   const overlayRestartBtn = document.getElementById("overlay-restart-btn");
   const restartBtn = document.getElementById("restart-btn");
+  const menuBtn = document.getElementById("menu-btn");
+  const menuOverlay = document.getElementById("menu-overlay");
+  const startBtn = document.getElementById("start-btn");
+  const menuInstructionsBtn = document.getElementById("menu-instructions-btn");
+  const menuSettingsBtn = document.getElementById("menu-settings-btn");
+  const levelOverlay = document.getElementById("level-overlay");
+  const levelClearTitle = document.getElementById("level-clear-title");
+  const levelClearDesc = document.getElementById("level-clear-desc");
+  const levelClearScore = document.getElementById("level-clear-score");
+  const levelClearNext = document.getElementById("level-clear-next");
+  const nextLevelBtn = document.getElementById("next-level-btn");
+  const levelMenuBtn = document.getElementById("level-menu-btn");
+  const endMenuBtn = document.getElementById("end-menu-btn");
+  const endSettingsBtn = document.getElementById("end-settings-btn");
+  const instructionsModal = document.getElementById("instructions-modal");
+  const closeInstructionsBtn = document.getElementById("close-instructions-btn");
+  const settingsModal = document.getElementById("settings-modal");
+  const closeSettingsBtn = document.getElementById("close-settings-btn");
+  const panelSettingsBtn = document.getElementById("panel-settings-btn");
+  const panelHelpBtn = document.getElementById("panel-help-btn");
+  const optFx = document.getElementById("opt-fx");
+  const optShake = document.getElementById("opt-shake");
+  const optDifficulty = document.getElementById("opt-difficulty");
+  const menuLevelBtns = document.querySelectorAll("[data-start-level]");
+  const panelLevelBtns = document.querySelectorAll("[data-jump-level]");
 
   const heatSlider = document.getElementById("heat-slider");
   const heatVal = document.getElementById("heat-val");
@@ -76,7 +101,10 @@
     integrity: 5,
     maxIntegrity: 5,
     floodLossTimer: 0,
-    gameStatus: "playing",
+    gameStatus: "menu",
+    selectedStartLevel: 0,
+    shakeTime: 0,
+    settings: { fx: true, shake: true, difficulty: "normal" },
     heatPower: 55,
     temperature: 1050,
     crucibleFill: 0.9,
@@ -130,12 +158,16 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     state.width = rect.width;
     state.height = rect.height;
+    if (state.player.y === 0 || state.player.y > state.height * 0.82) {
+      state.player.y = state.height * 0.82;
+    }
   }
 
   window.addEventListener("resize", resize);
   resize();
 
   function spawnSpark(x, y, vxRange, vyRange, life = 1.0) {
+    if (!state.settings.fx && state.sparks.length > 10) return;
     state.sparks.push({
       x,
       y,
@@ -145,6 +177,17 @@
       maxLife: life,
       size: Math.random() * 2.4 + 1
     });
+  }
+
+  function spawnBurst(x, y, count = 18) {
+    if (!state.settings.fx) return;
+    for (let i = 0; i < count; i++) {
+      spawnSpark(x, y, 5.5, 4.2, 0.9 + Math.random() * 0.5);
+    }
+  }
+
+  function triggerShake(duration = 0.22) {
+    if (state.settings.shake) state.shakeTime = Math.max(state.shakeTime, duration);
   }
 
   let bannerTimer = null;
@@ -219,23 +262,25 @@
   function damageIntegrity(amount, reason) {
     if (state.gameStatus !== "playing") return;
     state.integrity = Math.max(0, state.integrity - amount);
+    triggerShake(0.28);
     if (state.integrity <= 0) {
       triggerEndState("lost", `${reason} Foundry integrity depleted — objectives can no longer be completed.`);
     }
   }
 
-  function restartGame() {
-    state.levelIdx = 0;
-    state.score = 0;
+  function syncLevelButtons() {
+    menuLevelBtns.forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.startLevel) === state.selectedStartLevel);
+    });
+    panelLevelBtns.forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.jumpLevel) === state.levelIdx);
+    });
+  }
+
+  function resetLevelEntities() {
     state.ingotsCast = 0;
-    state.integrity = state.maxIntegrity;
-    state.floodLossTimer = 0;
-    state.gameStatus = "playing";
-    state.heatPower = 55;
-    state.temperature = 1050;
-    state.crucibleFill = 0.9;
+    state.crucibleFill = 0.92;
     state.slagLevel = 0.25;
-    state.slagPitFill = 0.15;
     state.latchArmed = false;
     state.latchPulse = 0;
     state.thermalTripped = false;
@@ -252,39 +297,80 @@
     state.slagCrusts = [];
     state.slagSpawnTimer = 3.5;
     state.waterHeight = 0;
-    state.waterSurgeTimer = 10;
-    state.sparks = [];
+    state.floodLossTimer = 0;
+    state.waterSurgeTimer = currentLevel().surgeInterval || 10;
     state.player.x = 240;
     state.player.y = state.height * 0.82;
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.onGround = true;
     state.player.hitTimer = 0;
+  }
+
+  function startGame(levelIdx = state.selectedStartLevel) {
+    state.levelIdx = levelIdx;
+    state.score = 0;
+    state.integrity = state.maxIntegrity;
+    state.heatPower = 55;
+    state.temperature = 1050;
+    state.slagPitFill = 0.15;
+    state.sparks = [];
     heatSlider.value = "55";
     heatVal.textContent = "55%";
+    resetLevelEntities();
+    menuOverlay.hidden = true;
+    levelOverlay.hidden = true;
     endOverlay.hidden = true;
-    setStatus("New shift started! Complete Level 1 to advance.", "info");
+    state.gameStatus = "playing";
+    syncLevelButtons();
+    setStatus(`Shift started — ${currentLevel().name}!`, "info");
+  }
+
+  function jumpToLevel(idx) {
+    state.levelIdx = idx;
+    state.selectedStartLevel = idx;
+    resetLevelEntities();
+    menuOverlay.hidden = true;
+    levelOverlay.hidden = true;
+    endOverlay.hidden = true;
+    state.gameStatus = "playing";
+    syncLevelButtons();
+    spawnBurst(state.width * 0.48, state.height * 0.45, 22);
+    setStatus(`Entered ${currentLevel().name}!`, "info");
+  }
+
+  function showMenu() {
+    state.gameStatus = "menu";
+    state.isPouring = false;
+    endOverlay.hidden = true;
+    levelOverlay.hidden = true;
+    menuOverlay.hidden = false;
+    syncLevelButtons();
+  }
+
+  function restartGame() {
+    startGame(0);
   }
 
   function advanceLevel() {
     if (state.levelIdx < LEVELS.length - 1) {
-      state.levelIdx += 1;
-      state.ingotsCast = 0;
-      state.crucibleFill = 0.92;
-      state.slagLevel = 0.25;
-      state.latchArmed = false;
-      state.secondaryLatchArmed = false;
-      state.secondaryStripBend = 0;
-      state.secondaryLatchPulse = 0;
-      state.secondaryTargetsDone = 0;
-      state.dualSyncTimer = 0;
-      state.waterHeight = 0;
-      state.floodLossTimer = 0;
-      state.waterSurgeTimer = currentLevel().surgeInterval || 10;
-      state.slagCrusts = [];
-      setStatus(`Promoted to ${currentLevel().name}!`);
+      const nextIdx = state.levelIdx + 1;
+      const nextLvl = LEVELS[nextIdx];
+      spawnBurst(state.width * 0.48, state.height * 0.48, 30);
+      state.gameStatus = "levelup";
+      state.isPouring = false;
+      levelClearTitle.textContent = `${currentLevel().name} Cleared!`;
+      levelClearDesc.textContent =
+        nextIdx === 1
+          ? "New features: Split Lanes, Secondary Bimetallic Valve (6s sync), Rising Water & Lower Control Levers."
+          : "Final stage: Tightest heat band (1,135–1,195 °C), faster 6.5s water surges & heavy slag buildup.";
+      levelClearScore.textContent = String(state.score);
+      levelClearNext.textContent = `Level ${nextIdx + 1}: ${nextLvl.alloy}`;
+      levelOverlay.hidden = false;
+      setStatus(`Level ${state.levelIdx + 1} cleared! Click Enter Next Level.`, "success");
     } else {
       state.score += 200;
+      spawnBurst(state.width * 0.48, state.height * 0.45, 45);
       triggerEndState("won", "All 3 bimetallic smelting levels mastered (+200 bonus pts)!");
     }
   }
@@ -299,9 +385,11 @@
     state.temperature += (targetTemp - state.temperature) * Math.min(1, dt * 1.4);
 
     // Slag buildup & thermal string relaxation
+    const diffMult = state.settings.difficulty === "hard" ? 1.35 : 1;
     if (state.crucibleFill > 0.1) {
-      state.slagLevel = Math.min(1, state.slagLevel + lvl.slagRate * dt);
+      state.slagLevel = Math.min(1, state.slagLevel + lvl.slagRate * diffMult * dt);
     }
+    if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
     if (!state.isDraggingString && state.thermalStringBend > 0) {
       state.thermalStringBend = Math.max(0, state.thermalStringBend - dt * 0.45);
     }
@@ -565,7 +653,7 @@
       }
 
       // Faster rising water system (increases challenge, forces platforming)
-      const waterRate = 3.6 + state.levelIdx * 1.6;
+      const waterRate = (3.6 + state.levelIdx * 1.6) * diffMult;
       const maxWater = state.height * 0.24;
       state.waterHeight = Math.min(maxWater, state.waterHeight + waterRate * dt);
       if (state.waterHeight >= maxWater - 2) {
@@ -1415,6 +1503,11 @@
 
   function render() {
     const { width: w, height: h } = state;
+    ctx.save();
+    if (state.shakeTime > 0 && state.settings.shake) {
+      const mag = state.shakeTime * 18;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
     drawHallBackground(w, h);
     drawPlatforms(w, h);
     drawFurnaceAndSlagPit(w, h);
@@ -1429,6 +1522,7 @@
     drawPlayer();
     drawSparks();
     drawGuidedOverlay();
+    ctx.restore();
   }
 
   let lastTime = performance.now();
@@ -1451,10 +1545,55 @@
   rechargeBtn.addEventListener("click", rechargeCrucible);
   restartBtn.addEventListener("click", restartGame);
   overlayRestartBtn.addEventListener("click", restartGame);
+  menuBtn.addEventListener("click", showMenu);
+  levelMenuBtn.addEventListener("click", showMenu);
+  endMenuBtn.addEventListener("click", showMenu);
+  startBtn.addEventListener("click", () => startGame(state.selectedStartLevel));
+  nextLevelBtn.addEventListener("click", () => {
+    const nextIdx = Math.min(LEVELS.length - 1, state.levelIdx + 1);
+    jumpToLevel(nextIdx);
+  });
+
+  menuLevelBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedStartLevel = Number(btn.dataset.startLevel);
+      syncLevelButtons();
+    });
+  });
+
+  panelLevelBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      jumpToLevel(Number(btn.dataset.jumpLevel));
+    });
+  });
+
+  const openInstructions = () => { instructionsModal.hidden = false; };
+  const closeInstructions = () => { instructionsModal.hidden = true; };
+  const openSettings = () => { settingsModal.hidden = false; };
+  const closeSettings = () => {
+    state.settings.fx = optFx.checked;
+    state.settings.shake = optShake.checked;
+    state.settings.difficulty = optDifficulty.value;
+    settingsModal.hidden = true;
+    setStatus(`Settings saved (FX: ${state.settings.fx ? "On" : "Off"}, Difficulty: ${state.settings.difficulty}).`, "info");
+  };
+
+  menuInstructionsBtn.addEventListener("click", openInstructions);
+  panelHelpBtn.addEventListener("click", openInstructions);
+  closeInstructionsBtn.addEventListener("click", closeInstructions);
+  menuSettingsBtn.addEventListener("click", openSettings);
+  panelSettingsBtn.addEventListener("click", openSettings);
+  endSettingsBtn.addEventListener("click", openSettings);
+  closeSettingsBtn.addEventListener("click", closeSettings);
 
   const startPour = () => {
+    if (state.gameStatus !== "playing") return;
     if (!state.latchArmed) {
-      setStatus("Cannot pour: Circuit Latch is DISARMED. Press SET (A) first.");
+      setStatus("Cannot pour: Circuit Latch is DISARMED. Press SET (L) first.");
+      return;
+    }
+    if (state.levelIdx === 1 && !state.secondaryLatchArmed) {
+      setStatus("Level 2 Dual-Target: Activate Secondary Bimetallic Valve on Lane B first!");
       return;
     }
     state.isPouring = true;
@@ -1468,7 +1607,15 @@
 
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
-    if (state.gameStatus !== "playing" && (e.code === "Enter" || k === "x")) {
+    if (state.gameStatus === "menu" && e.code === "Enter") {
+      startGame(state.selectedStartLevel);
+      return;
+    }
+    if (state.gameStatus === "levelup" && e.code === "Enter") {
+      jumpToLevel(Math.min(LEVELS.length - 1, state.levelIdx + 1));
+      return;
+    }
+    if ((state.gameStatus === "won" || state.gameStatus === "lost") && (e.code === "Enter" || k === "x")) {
       restartGame();
       return;
     }
@@ -1476,6 +1623,7 @@
       restartGame();
       return;
     }
+    if (state.gameStatus !== "playing") return;
     if (k === "a" || e.code === "ArrowLeft") {
       state.keys.left = true;
     } else if (k === "d" || e.code === "ArrowRight") {
@@ -1573,6 +1721,7 @@
   });
 
   canvas.addEventListener("click", (e) => {
+    if (state.gameStatus !== "playing") return;
     const rect = canvas.getBoundingClientRect();
     const id = getStationAtPoint(e.clientX - rect.left, e.clientY - rect.top);
     if (!id) return;

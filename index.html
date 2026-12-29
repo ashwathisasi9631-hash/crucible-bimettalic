@@ -53,6 +53,40 @@
       <canvas id="foundry-canvas"></canvas>
       <div class="hud-banner" id="hud-banner" aria-live="polite"></div>
 
+      <div class="menu-overlay" id="menu-overlay">
+        <div class="menu-card">
+          <span class="end-badge">FOUNDRY SMELTING GAME</span>
+          <h2>Crucible Bimetallic</h2>
+          <p class="menu-desc">Master thermal strips, circuit latches, molten slag pits, and rising floodwater across 3 smelting halls.</p>
+          <div class="menu-levels">
+            <button class="btn btn-lvl active" data-start-level="0">L1: Training</button>
+            <button class="btn btn-lvl" data-start-level="1">L2: Dual-Lane</button>
+            <button class="btn btn-lvl" data-start-level="2">L3: Master</button>
+          </div>
+          <div class="menu-actions">
+            <button id="start-btn" class="btn btn-primary btn-restart">Start Game</button>
+            <button id="menu-instructions-btn" class="btn btn-secondary">Gameplay Instructions</button>
+            <button id="menu-settings-btn" class="btn btn-ghost">Settings</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="end-overlay" id="level-overlay" hidden>
+        <div class="end-card win">
+          <span class="end-badge">LEVEL COMPLETE</span>
+          <h2 id="level-clear-title">Level 1 Cleared!</h2>
+          <p id="level-clear-desc">Get ready for Split Lanes, Secondary Bimetallic Valve, and Rising Water.</p>
+          <div class="end-stats">
+            <div><span class="label">Score</span><strong id="level-clear-score">0</strong></div>
+            <div><span class="label">Next Stage</span><strong id="level-clear-next">Level 2</strong></div>
+          </div>
+          <div class="end-actions">
+            <button id="next-level-btn" class="btn btn-primary btn-restart">Enter Next Level (Enter)</button>
+            <button id="level-menu-btn" class="btn btn-ghost">Main Menu</button>
+          </div>
+        </div>
+      </div>
+
       <div class="end-overlay" id="end-overlay" hidden>
         <div class="end-card" id="end-card">
           <span class="end-badge" id="end-badge">SHIFT COMPLETE</span>
@@ -62,7 +96,52 @@
             <div><span class="label">Final Score</span><strong id="end-score">0</strong></div>
             <div><span class="label">Level Reached</span><strong id="end-level">1 / 3</strong></div>
           </div>
-          <button id="overlay-restart-btn" class="btn btn-primary btn-restart">Instant Restart (Enter)</button>
+          <div class="end-actions">
+            <button id="overlay-restart-btn" class="btn btn-primary btn-restart">Victory / Restart (Enter)</button>
+            <button id="end-menu-btn" class="btn btn-secondary">Main Menu</button>
+            <button id="end-settings-btn" class="btn btn-ghost">Settings</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="end-overlay" id="instructions-modal" hidden>
+        <div class="end-card modal-card">
+          <span class="end-badge">HOW TO PLAY</span>
+          <h2>Gameplay Instructions</h2>
+          <ul class="instructions-list">
+            <li><strong>Move:</strong> <code>A / D</code> or <code>← / →</code> &nbsp;|&nbsp; <strong>Jump:</strong> <code>W / ↑ / Space</code></li>
+            <li><strong>Interact:</strong> <code>E</code> near a station or <strong>Click / Drag</strong> directly on canvas.</li>
+            <li><strong>Bellows Lever:</strong> Keep furnace temp inside the green <strong>optimal heat band</strong>.</li>
+            <li><strong>Thermal Strings:</strong> Bend (<code>E</code> or drag down) when heated to skim slag into the pit.</li>
+            <li><strong>Circuit Latches:</strong> Auto-engage in the exact heat band. Level 2 requires <strong>both</strong> Lane A &amp; Lane B latches within 6s.</li>
+            <li><strong>Floodwater &amp; Levers:</strong> On Levels 2–3, pull lower Drain / Aux Heat levers before they submerge!</li>
+          </ul>
+          <button id="close-instructions-btn" class="btn btn-primary btn-restart">Got It</button>
+        </div>
+      </div>
+
+      <div class="end-overlay" id="settings-modal" hidden>
+        <div class="end-card modal-card">
+          <span class="end-badge">PREFERENCES</span>
+          <h2>Settings</h2>
+          <div class="settings-rows">
+            <label class="setting-row">
+              <span>Sparks &amp; Glow Effects</span>
+              <input type="checkbox" id="opt-fx" checked />
+            </label>
+            <label class="setting-row">
+              <span>Impact Screen Shake</span>
+              <input type="checkbox" id="opt-shake" checked />
+            </label>
+            <label class="setting-row">
+              <span>Difficulty Mode</span>
+              <select id="opt-difficulty">
+                <option value="normal">Normal</option>
+                <option value="hard">Hard (Faster Water &amp; Slag)</option>
+              </select>
+            </label>
+          </div>
+          <button id="close-settings-btn" class="btn btn-primary btn-restart">Save &amp; Close</button>
         </div>
       </div>
 
@@ -93,7 +172,17 @@
           <button id="skim-btn" class="btn btn-secondary">Skim Slag to Pit (K)</button>
           <button id="pour-btn" class="btn btn-primary">Hold to Tilt &amp; Pour (P)</button>
           <button id="recharge-btn" class="btn btn-ghost">Recharge Crucible (R)</button>
-          <button id="restart-btn" class="btn btn-ghost btn-restart-small">Instant Restart (X)</button>
+          <div class="level-switch-row">
+            <button class="btn btn-mini" data-jump-level="0">L1</button>
+            <button class="btn btn-mini" data-jump-level="1">L2</button>
+            <button class="btn btn-mini" data-jump-level="2">L3</button>
+            <button id="panel-settings-btn" class="btn btn-mini">⚙</button>
+            <button id="panel-help-btn" class="btn btn-mini">?</button>
+          </div>
+          <div class="panel-bottom-row">
+            <button id="menu-btn" class="btn btn-ghost btn-mini-wide">Menu</button>
+            <button id="restart-btn" class="btn btn-ghost btn-restart-small btn-mini-wide">Restart (X)</button>
+          </div>
         </div>
 
         <div class="legend">
