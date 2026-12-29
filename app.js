@@ -193,7 +193,16 @@
       if (!state.latchArmed) {
         state.latchArmed = true;
         state.latchPulse = 1;
-        setStatus(`Threshold reached (${lvl.minTemp}–${lvl.maxTemp} °C): Circuit Latch ACTIVE!`);
+        if (state.levelIdx === 0 && state.slagLevel < 0.45) {
+          state.ingotsCast += 1;
+          state.score += 100;
+          setStatus(`Circuit Latch activated cleanly! (${state.ingotsCast}/${lvl.targetIngots})`);
+          if (state.ingotsCast >= lvl.targetIngots) {
+            advanceLevel();
+          }
+        } else {
+          setStatus(`Threshold reached (${lvl.minTemp}–${lvl.maxTemp} °C): Circuit Latch ACTIVE!`);
+        }
       }
     } else {
       state.thermalTripped = false;
@@ -1036,12 +1045,12 @@
     ctx.fillStyle = "#ffb347";
     ctx.font = "bold 11px Segoe UI, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("LEVEL 1: CALM FOUNDRY TRAINING", 28, 34);
+    ctx.fillText("LEVEL 1 OBJECTIVE: ACTIVATE 2 CIRCUIT LATCHES", 28, 34);
 
     ctx.fillStyle = "#e6d8cc";
     ctx.font = "11px Segoe UI, sans-serif";
-    ctx.fillText("1. Heat Furnace (980-1220 C) to auto-engage Circuit Latch", 28, 52);
-    ctx.fillText("2. Bend Thermal Strings [E]/Drag to skim slag, then Pour [P]", 28, 68);
+    ctx.fillText("1. Keep slag skimmed (<45%) using Thermal Strings [E]/Drag", 28, 52);
+    ctx.fillText("2. Heat Furnace (980-1220 C) to activate Circuit Latches", 28, 68);
     ctx.restore();
   }
 
