@@ -33,9 +33,10 @@
       baseColor: "#f5b82e",
       topColor: "#e6ecf5",
       targetIngots: 3,
-      minTemp: 1040,
-      maxTemp: 1200,
-      slagRate: 0.055
+      minTemp: 1085,
+      maxTemp: 1165,
+      slagRate: 0.068,
+      surgeInterval: 8
     },
     {
       name: "Level 3: Master Metallurgist",
@@ -43,9 +44,10 @@
       baseColor: "#c47f35",
       topColor: "#ff7033",
       targetIngots: 4,
-      minTemp: 1100,
-      maxTemp: 1230,
-      slagRate: 0.075
+      minTemp: 1135,
+      maxTemp: 1195,
+      slagRate: 0.09,
+      surgeInterval: 6.5
     }
   ];
 
@@ -73,6 +75,7 @@
     secondaryStripBend: 0,
     secondaryLatchPulse: 0,
     secondaryTargetsDone: 0,
+    dualSyncTimer: 0,
     slagCrusts: [],
     slagSpawnTimer: 3.5,
     waterHeight: 0,
@@ -195,10 +198,29 @@
       state.thermalStringBend = Math.max(0, state.thermalStringBend - dt * 0.45);
     }
     if (state.secondaryStripBend > 0 && state.levelIdx === 1 && !state.secondaryLatchArmed) {
-      state.secondaryStripBend = Math.max(0, state.secondaryStripBend - dt * 0.22);
+      state.secondaryStripBend = Math.max(0, state.secondaryStripBend - dt * 0.38);
     }
     if (state.secondaryLatchPulse > 0) {
       state.secondaryLatchPulse = Math.max(0, state.secondaryLatchPulse - dt * 1.4);
+    }
+
+    // Level 2: Exact heat threshold + tight 6s dual-sync window
+    if (state.levelIdx === 1 && state.secondaryLatchArmed) {
+      const exactBand = state.temperature >= lvl.minTemp && state.temperature <= lvl.maxTemp;
+      if (!exactBand) {
+        state.secondaryLatchArmed = false;
+        state.secondaryStripBend = 0;
+        state.dualSyncTimer = 0;
+        setStatus("Temp drifted out of exact band! Secondary Valve UNLATCHED.");
+      } else {
+        state.dualSyncTimer -= dt;
+        if (state.dualSyncTimer <= 0) {
+          state.secondaryLatchArmed = false;
+          state.secondaryStripBend = 0;
+          state.dualSyncTimer = 0;
+          setStatus("Dual-sync window expired! Re-activate both circuit targets faster.");
+        }
+      }
     }
 
     // Bimetallic thermal trip & auto-latch at exact required heat threshold
@@ -393,14 +415,16 @@
     if (state.levelIdx === 1) {
       const secX = state.width * 0.72;
       const secY = state.height * 0.34;
+      const exactBand = state.temperature >= lvl.minTemp && state.temperature <= lvl.maxTemp;
       if (Math.hypot(p.x - secX, (p.y - 30) - secY) < 56) {
-        if (state.temperature >= lvl.minTemp && !state.secondaryLatchArmed) {
+        if (exactBand && !state.secondaryLatchArmed) {
           state.secondaryStripBend = Math.min(1, state.secondaryStripBend + dt * 1.4);
           if (state.secondaryStripBend >= 0.85) {
             state.secondaryLatchArmed = true;
             state.secondaryLatchPulse = 1;
+            state.dualSyncTimer = 6.0;
             state.score += 50;
-            setStatus("Secondary Bimetallic Valve ACTIVE! Dual-lane pour unlocked (+50 pts).");
+            setStatus("Secondary Valve ACTIVE at exact temp! 6s to pour dual-lane (+50 pts).");
           }
         }
       }
@@ -417,22 +441,23 @@
 
     // Level 1 is a calm guided starter stage; hazards activate in Level 2+
     if (state.levelIdx > 0) {
-      // 10-second water surge timing system
+      // Tighter water surge timing system
+      const surgeInterval = lvl.surgeInterval || 8;
       state.waterSurgeTimer -= dt;
       if (state.waterSurgeTimer <= 0) {
-        state.waterSurgeTimer = 10;
-        const surgeAmount = 22 + state.levelIdx * 6;
+        state.waterSurgeTimer = surgeInterval;
+        const surgeAmount = 26 + state.levelIdx * 8;
         state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + surgeAmount);
         const submerged = state.waterHeight >= 32;
         setStatus(
           submerged
-            ? "10s Water Surge! Lower control levers are now SUBMERGED!"
-            : `10s Water Surge! (+${surgeAmount}px) Lower levers still accessible.`
+            ? `${surgeInterval}s Water Surge! Lower control levers are now SUBMERGED!`
+            : `${surgeInterval}s Water Surge! (+${surgeAmount}px) Lower levers still accessible.`
         );
       }
 
-      // Rising water system (increases challenge, forces platforming)
-      const waterRate = 2.2 + state.levelIdx * 1.1;
+      // Faster rising water system (increases challenge, forces platforming)
+      const waterRate = 3.6 + state.levelIdx * 1.6;
       state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + waterRate * dt);
       const waterSurfaceY = floorY - state.waterHeight;
       if (state.waterHeight > 22 && p.y > waterSurfaceY + 12 && p.hitTimer <= 0) {
@@ -845,15 +870,16 @@
       }
     } else if (st.id === "sec-valve") {
       const lvl = currentLevel();
-      if (state.temperature < lvl.minTemp) {
-        setStatus(`Too cold (${Math.round(state.temperature)} °C)! Heat furnace to ${lvl.minTemp} °C for secondary strip.`);
+      if (state.temperature < lvl.minTemp || state.temperature > lvl.maxTemp) {
+        setStatus(`Outside exact band (${lvl.minTemp}–${lvl.maxTemp} °C)! Current: ${Math.round(state.temperature)} °C.`);
       } else {
         state.secondaryStripBend = Math.min(1, state.secondaryStripBend + 0.5);
         if (state.secondaryStripBend >= 0.85 && !state.secondaryLatchArmed) {
           state.secondaryLatchArmed = true;
           state.secondaryLatchPulse = 1;
+          state.dualSyncTimer = 6.0;
           state.score += 50;
-          setStatus("Secondary Bimetallic Valve ACTIVE! Dual-lane pour unlocked (+50 pts).");
+          setStatus("Secondary Valve ACTIVE at exact temp! 6s to pour dual-lane (+50 pts).");
         } else if (!state.secondaryLatchArmed) {
           setStatus("Bending Secondary Bimetallic Valve... press [E] again!");
         }
@@ -1151,7 +1177,11 @@
 
     ctx.fillStyle = "#d9cbbd";
     ctx.font = "10px Consolas, monospace";
-    ctx.fillText(active ? "VALVE LATCH: ACTIVE" : "TOUCH / [E] BEND", sx, sy + 28);
+    ctx.fillText(
+      active ? `SYNC: ${state.dualSyncTimer.toFixed(1)}s` : "EXACT TEMP + [E]",
+      sx,
+      sy + 28
+    );
 
     // Energized trace to Crucible
     ctx.strokeStyle = active ? "#5ce68a" : "#3a322d";
@@ -1216,8 +1246,9 @@
       ctx.font = "11px Consolas, monospace";
       ctx.fillText(`Target A (Ingots Cast):   ${state.ingotsCast} / ${lvl.targetIngots}`, 28, 52);
       ctx.fillText(`Target B (Dual Valves):   ${state.secondaryTargetsDone} / 2`, 28, 68);
-      ctx.fillStyle = "#7dd3fc";
-      ctx.fillText(`Lower Levers: ${state.waterHeight >= 32 ? "SUBMERGED" : "ACCESSIBLE"} | Water: ${Math.round(state.waterHeight)}px`, 28, 86);
+      ctx.fillStyle = state.secondaryLatchArmed ? "#5ce68a" : "#7dd3fc";
+      const syncTxt = state.secondaryLatchArmed ? `SYNC: ${state.dualSyncTimer.toFixed(1)}s` : `BAND: ${lvl.minTemp}-${lvl.maxTemp}C`;
+      ctx.fillText(`${syncTxt} | Water: ${Math.round(state.waterHeight)}px`, 28, 86);
       ctx.restore();
     }
   }
@@ -1396,15 +1427,16 @@
       }
     } else if (id === "sec-valve") {
       const lvl = currentLevel();
-      if (state.temperature < lvl.minTemp) {
-        setStatus(`Too cold (${Math.round(state.temperature)} °C)! Heat furnace to ${lvl.minTemp} °C for secondary strip.`);
+      if (state.temperature < lvl.minTemp || state.temperature > lvl.maxTemp) {
+        setStatus(`Outside exact band (${lvl.minTemp}–${lvl.maxTemp} °C)! Current: ${Math.round(state.temperature)} °C.`);
       } else {
         state.secondaryStripBend = Math.min(1, state.secondaryStripBend + 0.5);
         if (state.secondaryStripBend >= 0.85 && !state.secondaryLatchArmed) {
           state.secondaryLatchArmed = true;
           state.secondaryLatchPulse = 1;
+          state.dualSyncTimer = 6.0;
           state.score += 50;
-          setStatus("Secondary Bimetallic Valve ACTIVE! Dual-lane pour unlocked (+50 pts).");
+          setStatus("Secondary Valve ACTIVE at exact temp! 6s to pour dual-lane (+50 pts).");
         } else if (!state.secondaryLatchArmed) {
           setStatus("Bending Secondary Bimetallic Valve... click again or press [E]!");
         }
