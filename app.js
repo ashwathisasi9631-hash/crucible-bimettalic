@@ -255,6 +255,7 @@
     endReason.textContent = reason;
     endScore.textContent = String(state.score);
     endLevel.textContent = `${state.levelIdx + 1} / ${LEVELS.length}`;
+    overlayRestartBtn.textContent = isWin ? "Victory (Enter)" : "Restart (Enter)";
     endOverlay.hidden = false;
     setStatus(isWin ? `Victory! ${reason}` : `Game Over: ${reason}`, isWin ? "success" : "danger");
   }
