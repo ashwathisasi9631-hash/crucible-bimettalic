@@ -72,6 +72,7 @@
     slagCrusts: [],
     slagSpawnTimer: 3.5,
     waterHeight: 0,
+    waterSurgeTimer: 10,
     lowerLevers: [
       { id: "drain-lever", label: "Drain Lever", xRatio: 0.64, pulled: false },
       { id: "aux-lever", label: "Aux Heat Lever", xRatio: 0.76, pulled: false }
@@ -355,6 +356,20 @@
     }
     if (p.interactTimer > 0) p.interactTimer = Math.max(0, p.interactTimer - dt);
     if (p.hitTimer > 0) p.hitTimer = Math.max(0, p.hitTimer - dt);
+
+    // 10-second water surge timing system
+    state.waterSurgeTimer -= dt;
+    if (state.waterSurgeTimer <= 0) {
+      state.waterSurgeTimer = 10;
+      const surgeAmount = 22 + state.levelIdx * 6;
+      state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + surgeAmount);
+      const submerged = state.waterHeight >= 32;
+      setStatus(
+        submerged
+          ? "10s Water Surge! Lower control levers are now SUBMERGED!"
+          : `10s Water Surge! (+${surgeAmount}px) Lower levers still accessible.`
+      );
+    }
 
     // Rising water system (increases challenge, forces platforming)
     const waterRate = 2.2 + state.levelIdx * 1.1;
@@ -959,6 +974,14 @@
     ctx.strokeStyle = "rgba(140, 225, 255, 0.65)";
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // 10-second surge countdown badge
+    ctx.fillStyle = "rgba(18, 15, 13, 0.85)";
+    ctx.fillRect(14, topY - 26, 138, 20);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "bold 11px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`SURGE IN: ${Math.ceil(state.waterSurgeTimer)}s`, 22, topY - 12);
     ctx.restore();
   }
 
