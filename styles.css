@@ -342,3 +342,108 @@ body {
 .dot-green { background: #5ce68a; }
 .dot-amber { background: #ffb347; }
 .dot-red { background: #ff5c4d; }
+
+.btn-restart-small {
+  border-color: #6b4c3d;
+  color: #ffb347;
+}
+
+.btn-restart-small:hover {
+  background: rgba(255, 140, 36, 0.12);
+}
+
+.end-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 8, 7, 0.78);
+  backdrop-filter: blur(5px);
+  z-index: 20;
+}
+
+.end-overlay[hidden] {
+  display: none;
+}
+
+.end-card {
+  width: min(400px, calc(100% - 2rem));
+  padding: 1.75rem 1.5rem;
+  text-align: center;
+  background: #1b1714;
+  border: 2px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+
+.end-card.win {
+  border-color: #5ce68a;
+  box-shadow: 0 0 36px rgba(92, 230, 138, 0.25), 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+
+.end-card.lose {
+  border-color: #ff5c4d;
+  box-shadow: 0 0 36px rgba(255, 92, 77, 0.25), 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+
+.end-badge {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 0.65rem;
+  background: rgba(92, 230, 138, 0.18);
+  color: #7df0a5;
+}
+
+.end-card.lose .end-badge {
+  background: rgba(255, 92, 77, 0.18);
+  color: #ff9c8f;
+}
+
+.end-card h2 {
+  font-size: 1.65rem;
+  margin-bottom: 0.45rem;
+  color: #fff4e8;
+}
+
+.end-card p {
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+  margin-bottom: 1.15rem;
+}
+
+.end-stats {
+  display: flex;
+  justify-content: space-around;
+  padding: 0.7rem;
+  margin-bottom: 1.25rem;
+  background: #120f0d;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.end-stats .label {
+  display: block;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.end-stats strong {
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 1.1rem;
+  color: var(--accent-glow);
+}
+
+.btn-restart {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 0.92rem;
+}

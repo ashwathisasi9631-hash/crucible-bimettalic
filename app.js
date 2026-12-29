@@ -9,10 +9,20 @@
   const tempReadout = document.getElementById("temp-readout");
   const latchReadout = document.getElementById("latch-readout");
   const waterReadout = document.getElementById("water-readout");
+  const integrityReadout = document.getElementById("integrity-readout");
   const progressPct = document.getElementById("progress-pct");
   const progressFill = document.getElementById("progress-fill");
   const hudBanner = document.getElementById("hud-banner");
   const statusBox = document.getElementById("status-box");
+  const endOverlay = document.getElementById("end-overlay");
+  const endCard = document.getElementById("end-card");
+  const endBadge = document.getElementById("end-badge");
+  const endTitle = document.getElementById("end-title");
+  const endReason = document.getElementById("end-reason");
+  const endScore = document.getElementById("end-score");
+  const endLevel = document.getElementById("end-level");
+  const overlayRestartBtn = document.getElementById("overlay-restart-btn");
+  const restartBtn = document.getElementById("restart-btn");
 
   const heatSlider = document.getElementById("heat-slider");
   const heatVal = document.getElementById("heat-val");
@@ -63,6 +73,10 @@
     levelIdx: 0,
     score: 0,
     ingotsCast: 0,
+    integrity: 5,
+    maxIntegrity: 5,
+    floodLossTimer: 0,
+    gameStatus: "playing",
     heatPower: 55,
     temperature: 1050,
     crucibleFill: 0.9,
@@ -186,6 +200,72 @@
     setStatus("Crucible recharged with fresh bimetallic charge.");
   }
 
+  function triggerEndState(status, reason) {
+    if (state.gameStatus !== "playing") return;
+    state.gameStatus = status;
+    state.isPouring = false;
+    state.isDraggingString = false;
+    const isWin = status === "won";
+    endCard.className = `end-card ${isWin ? "win" : "lose"}`;
+    endBadge.textContent = isWin ? "SHIFT COMPLETE" : "SHIFT FAILED";
+    endTitle.textContent = isWin ? "Victory!" : "Foundry Shutdown";
+    endReason.textContent = reason;
+    endScore.textContent = String(state.score);
+    endLevel.textContent = `${state.levelIdx + 1} / ${LEVELS.length}`;
+    endOverlay.hidden = false;
+    setStatus(isWin ? `Victory! ${reason}` : `Game Over: ${reason}`, isWin ? "success" : "danger");
+  }
+
+  function damageIntegrity(amount, reason) {
+    if (state.gameStatus !== "playing") return;
+    state.integrity = Math.max(0, state.integrity - amount);
+    if (state.integrity <= 0) {
+      triggerEndState("lost", `${reason} Foundry integrity depleted — objectives can no longer be completed.`);
+    }
+  }
+
+  function restartGame() {
+    state.levelIdx = 0;
+    state.score = 0;
+    state.ingotsCast = 0;
+    state.integrity = state.maxIntegrity;
+    state.floodLossTimer = 0;
+    state.gameStatus = "playing";
+    state.heatPower = 55;
+    state.temperature = 1050;
+    state.crucibleFill = 0.9;
+    state.slagLevel = 0.25;
+    state.slagPitFill = 0.15;
+    state.latchArmed = false;
+    state.latchPulse = 0;
+    state.thermalTripped = false;
+    state.tiltAngle = 0;
+    state.isPouring = false;
+    state.moldFill = 0;
+    state.thermalStringBend = 0;
+    state.isDraggingString = false;
+    state.secondaryLatchArmed = false;
+    state.secondaryStripBend = 0;
+    state.secondaryLatchPulse = 0;
+    state.secondaryTargetsDone = 0;
+    state.dualSyncTimer = 0;
+    state.slagCrusts = [];
+    state.slagSpawnTimer = 3.5;
+    state.waterHeight = 0;
+    state.waterSurgeTimer = 10;
+    state.sparks = [];
+    state.player.x = 240;
+    state.player.y = state.height * 0.82;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.onGround = true;
+    state.player.hitTimer = 0;
+    heatSlider.value = "55";
+    heatVal.textContent = "55%";
+    endOverlay.hidden = true;
+    setStatus("New shift started! Complete Level 1 to advance.", "info");
+  }
+
   function advanceLevel() {
     if (state.levelIdx < LEVELS.length - 1) {
       state.levelIdx += 1;
@@ -197,23 +277,20 @@
       state.secondaryStripBend = 0;
       state.secondaryLatchPulse = 0;
       state.secondaryTargetsDone = 0;
+      state.dualSyncTimer = 0;
       state.waterHeight = 0;
-      state.waterSurgeTimer = 10;
+      state.floodLossTimer = 0;
+      state.waterSurgeTimer = currentLevel().surgeInterval || 10;
       state.slagCrusts = [];
       setStatus(`Promoted to ${currentLevel().name}!`);
     } else {
       state.score += 200;
-      state.ingotsCast = 0;
-      state.secondaryTargetsDone = 0;
-      state.secondaryLatchArmed = false;
-      state.waterHeight = 0;
-      state.waterSurgeTimer = 10;
-      state.levelIdx = 0;
-      setStatus("Mastery Complete! (+200 bonus). Starting new foundry shift.");
+      triggerEndState("won", "All 3 bimetallic smelting levels mastered (+200 bonus pts)!");
     }
   }
 
   function update(dt) {
+    if (state.gameStatus !== "playing") return;
     state.time += dt;
     const lvl = currentLevel();
 
@@ -489,7 +566,17 @@
 
       // Faster rising water system (increases challenge, forces platforming)
       const waterRate = 3.6 + state.levelIdx * 1.6;
-      state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + waterRate * dt);
+      const maxWater = state.height * 0.24;
+      state.waterHeight = Math.min(maxWater, state.waterHeight + waterRate * dt);
+      if (state.waterHeight >= maxWater - 2) {
+        state.floodLossTimer += dt;
+        if (state.floodLossTimer >= 5.0) {
+          triggerEndState("lost", "Foundry flooded completely — lower controls permanently submerged!");
+          return;
+        }
+      } else {
+        state.floodLossTimer = Math.max(0, state.floodLossTimer - dt * 2);
+      }
       const waterSurfaceY = floorY - state.waterHeight;
       if (state.waterHeight > 22 && p.y > waterSurfaceY + 12 && p.hitTimer <= 0) {
         p.hitTimer = 1.2;
@@ -497,6 +584,7 @@
         p.onGround = false;
         state.score = Math.max(0, state.score - 15);
         setStatus("Floodwater hazard! (-15 pts) Jump onto the catwalk platforms!");
+        damageIntegrity(1, "Floodwater overwhelmed the worker.");
       }
 
       // Cooling slag crusts (hazards to jump over)
@@ -522,6 +610,7 @@
         p.onGround = false;
         state.score = Math.max(0, state.score - 20);
         setStatus("Ouch! Touched a cooling slag crust (-20 pts). Jump over them!");
+        damageIntegrity(1, "Cooling slag crust burned the crucible line.");
       }
       if (c.x < 40 || c.x > state.width - 40) {
         state.slagCrusts.splice(i, 1);
@@ -580,6 +669,9 @@
       waterReadout.textContent = `${Math.round(state.waterHeight)}px · ${Math.ceil(state.waterSurgeTimer)}s${sub ? "!" : ""}`;
       waterReadout.className = `value ${sub ? "danger" : "water"}`;
     }
+
+    integrityReadout.textContent = `${state.integrity} / ${state.maxIntegrity}`;
+    integrityReadout.className = `value ${state.integrity >= 4 ? "ok" : state.integrity >= 2 ? "warn" : "danger"}`;
 
     latchBtn.classList.toggle("armed", state.latchArmed && !state.thermalTripped);
     latchBtn.textContent = state.latchArmed ? "RESET Circuit Latch (L)" : "SET Circuit Latch (L)";
@@ -1357,6 +1449,8 @@
   latchBtn.addEventListener("click", toggleLatch);
   skimBtn.addEventListener("click", skimSlag);
   rechargeBtn.addEventListener("click", rechargeCrucible);
+  restartBtn.addEventListener("click", restartGame);
+  overlayRestartBtn.addEventListener("click", restartGame);
 
   const startPour = () => {
     if (!state.latchArmed) {
@@ -1374,6 +1468,14 @@
 
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
+    if (state.gameStatus !== "playing" && (e.code === "Enter" || k === "x")) {
+      restartGame();
+      return;
+    }
+    if (k === "x") {
+      restartGame();
+      return;
+    }
     if (k === "a" || e.code === "ArrowLeft") {
       state.keys.left = true;
     } else if (k === "d" || e.code === "ArrowRight") {
