@@ -62,6 +62,7 @@
     slagLevel: 0.25,
     slagPitFill: 0.15,
     latchArmed: false,
+    latchPulse: 0,
     thermalTripped: false,
     tiltAngle: 0,
     isPouring: false,
@@ -182,6 +183,7 @@
       state.thermalTripped = false;
       if (!state.latchArmed) {
         state.latchArmed = true;
+        state.latchPulse = 1;
         setStatus(`Threshold reached (${lvl.minTemp}–${lvl.maxTemp} °C): Circuit Latch ACTIVE!`);
       }
     } else {
@@ -289,6 +291,10 @@
       p.animTime += dt * 2.5;
     }
     if (p.interactTimer > 0) p.interactTimer = Math.max(0, p.interactTimer - dt);
+
+    if (state.latchPulse > 0) {
+      state.latchPulse = Math.max(0, state.latchPulse - dt * 1.4);
+    }
 
     // HUD updates
     levelSubtitle.textContent = `${lvl.name} — ${lvl.alloy} (${lvl.minTemp}–${lvl.maxTemp} °C)`;
@@ -437,6 +443,33 @@
     ctx.fillRect(barX + minPos, barY, maxPos - minPos, 6);
     ctx.fillStyle = state.thermalTripped ? "#ff5c4d" : "#ffb347";
     ctx.fillRect(barX + normTemp * barW - 2, barY - 2, 4, 10);
+
+    // Energized circuit trace to crucible
+    const active = state.latchArmed && !state.thermalTripped;
+    ctx.save();
+    ctx.strokeStyle = active ? "#5ce68a" : "#3a322d";
+    ctx.lineWidth = active ? 3 : 2;
+    if (active) {
+      ctx.shadowColor = "#5ce68a";
+      ctx.shadowBlur = 10 + state.latchPulse * 14;
+    }
+    ctx.beginPath();
+    ctx.moveTo(bx + 82, by);
+    ctx.lineTo(w * 0.48 - 58, by);
+    ctx.lineTo(w * 0.48 - 58, h * 0.52 - 55);
+    ctx.stroke();
+    ctx.restore();
+
+    // Activation flash badge
+    if (state.latchPulse > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.latchPulse * 1.4);
+      ctx.fillStyle = "#5ce68a";
+      ctx.font = "bold 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("LATCH ACTIVATED!", bx, by - 56 - (1 - state.latchPulse) * 10);
+      ctx.restore();
+    }
   }
 
   function drawCrucible(w, h) {
