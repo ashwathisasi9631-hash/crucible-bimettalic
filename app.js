@@ -278,13 +278,67 @@
     }
 
     p.vy += 1100 * dt;
+    const prevY = p.y;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+
+    // Platform collisions (one-way top landing)
+    p.onGround = false;
+    const platforms = getPlatforms(state.width, state.height);
+    for (const plat of platforms) {
+      if (
+        p.vy >= 0 &&
+        p.x >= plat.x - 10 &&
+        p.x <= plat.x + plat.w + 10 &&
+        prevY <= plat.y + 4 &&
+        p.y >= plat.y
+      ) {
+        p.y = plat.y;
+        p.vy = 0;
+        p.onGround = true;
+      }
+    }
 
     if (p.y >= floorY) {
       p.y = floorY;
       p.vy = 0;
       p.onGround = true;
+    }
+
+    // Direct collision with Molten Slag Pit (dangerous slag area)
+    const pitX = state.width * 0.31;
+    if (p.hitTimer <= 0 && Math.abs(p.x - pitX) < 42 && p.y >= floorY - 6) {
+      p.hitTimer = 1.1;
+      p.vy = -280;
+      p.onGround = false;
+      state.score = Math.max(0, state.score - 20);
+      setStatus("Burned by Molten Slag Pit! (-20 pts) Jump over the pit!");
+    }
+
+    // Direct collision with Thermal Strips (bends when heated)
+    const stripX = state.width * 0.31;
+    const stripY = state.height * 0.56;
+    if (Math.hypot(p.x - stripX, (p.y - 30) - stripY) < 48) {
+      if (state.temperature >= lvl.minTemp && state.thermalStringBend < 0.75) {
+        state.thermalStringBend = Math.min(1, state.thermalStringBend + dt * 1.8);
+        if (state.thermalStringBend >= 0.75) {
+          skimSlag();
+          state.score += 10;
+          setStatus("Player contact bent Thermal Strips! Slag Gate activated (+25 pts).");
+        }
+      }
+    }
+
+    // Direct collision with Circuit Latch panel
+    const latchX = state.width * 0.16;
+    const latchY = state.height * 0.24;
+    if (Math.hypot(p.x - latchX, (p.y - 30) - latchY) < 55 && p.interactTimer <= 0) {
+      if (!state.latchArmed && !state.thermalTripped && state.temperature >= lvl.minTemp) {
+        state.latchArmed = true;
+        state.latchPulse = 1;
+        p.interactTimer = 0.5;
+        setStatus("Circuit Latch triggered by player contact!");
+      }
     }
 
     p.x = Math.max(36, Math.min(state.width - 36, p.x));
@@ -827,9 +881,30 @@
     }
   }
 
+  function getPlatforms(w, h) {
+    return [
+      { x: w * 0.08, y: h * 0.64, w: 140, h: 12 },
+      { x: w * 0.08, y: h * 0.44, w: 150, h: 12 },
+      { x: w * 0.24, y: h * 0.68, w: 130, h: 12 },
+      { x: w * 0.52, y: h * 0.66, w: 140, h: 12 }
+    ];
+  }
+
+  function drawPlatforms(w, h) {
+    const platforms = getPlatforms(w, h);
+    for (const plat of platforms) {
+      ctx.fillStyle = "#2d2520";
+      ctx.strokeStyle = "#5c4d42";
+      ctx.lineWidth = 2;
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+    }
+  }
+
   function render() {
     const { width: w, height: h } = state;
     drawHallBackground(w, h);
+    drawPlatforms(w, h);
     drawFurnaceAndSlagPit(w, h);
     drawBimetallicStripAndCircuit(w, h);
     drawThermalStringsMechanism(w, h);
