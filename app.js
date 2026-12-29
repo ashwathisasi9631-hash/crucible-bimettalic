@@ -170,16 +170,27 @@
       state.thermalStringBend = Math.max(0, state.thermalStringBend - dt * 0.45);
     }
 
-    // Bimetallic thermal trip check
+    // Bimetallic thermal trip & auto-latch at exact required heat threshold
     if (state.temperature > lvl.maxTemp) {
       if (!state.thermalTripped) {
         state.thermalTripped = true;
         state.latchArmed = false;
         state.isPouring = false;
-        setStatus("THERMAL TRIP! Bimetallic strip overheated and reset Circuit Latch.");
+        setStatus("THERMAL TRIP! Bimetallic strip overheated and unlatched Circuit Latch.");
       }
-    } else if (state.temperature < lvl.maxTemp - 35) {
+    } else if (state.temperature >= lvl.minTemp && state.temperature <= lvl.maxTemp) {
       state.thermalTripped = false;
+      if (!state.latchArmed) {
+        state.latchArmed = true;
+        setStatus(`Threshold reached (${lvl.minTemp}–${lvl.maxTemp} °C): Circuit Latch ACTIVE!`);
+      }
+    } else {
+      state.thermalTripped = false;
+      if (state.latchArmed) {
+        state.latchArmed = false;
+        state.isPouring = false;
+        setStatus(`Below ${lvl.minTemp} °C threshold: Circuit Latch DISARMED.`);
+      }
     }
 
     // Pouring gated by Circuit Latch
@@ -398,21 +409,34 @@
     ctx.quadraticCurveTo(bx, by + 6 - bend, bx + 55, by + 6 - bend * 1.4);
     ctx.stroke();
 
-    // Circuit Latch indicator
+    // Circuit Latch indicator & Monitoring Gauge
     const inBand = state.temperature >= lvl.minTemp && state.temperature <= lvl.maxTemp;
     ctx.fillStyle = state.latchArmed && !state.thermalTripped ? "#5ce68a" : "#ff6b57";
     ctx.beginPath();
-    ctx.arc(bx - 50, by + 30, 5, 0, Math.PI * 2);
+    ctx.arc(bx - 56, by + 26, 5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#d9cbbd";
     ctx.font = "11px Consolas, monospace";
     ctx.textAlign = "left";
     ctx.fillText(
-      `LATCH:${state.latchArmed ? "SET" : "RST"} ${inBand ? "[OK]" : "[OUT]"}`,
-      bx - 38,
-      by + 34
+      `LATCH:${state.latchArmed ? "ACTIVE" : "IDLE"} ${inBand ? "[THRESHOLD]" : "[OUT]"}`,
+      bx - 44,
+      by + 30
     );
+
+    // Neat heat threshold progress bar
+    const barX = bx - 64;
+    const barY = by + 38;
+    const barW = 128;
+    ctx.fillStyle = "#14110f";
+    ctx.fillRect(barX, barY, barW, 6);
+    const minPos = Math.max(0, (lvl.minTemp - 850) / 450) * barW;
+    const maxPos = Math.min(1, (lvl.maxTemp - 850) / 450) * barW;
+    ctx.fillStyle = "rgba(92, 230, 138, 0.35)";
+    ctx.fillRect(barX + minPos, barY, maxPos - minPos, 6);
+    ctx.fillStyle = state.thermalTripped ? "#ff5c4d" : "#ffb347";
+    ctx.fillRect(barX + normTemp * barW - 2, barY - 2, 4, 10);
   }
 
   function drawCrucible(w, h) {
