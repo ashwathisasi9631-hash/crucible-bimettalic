@@ -3,36 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Crucible Bimetallic — Foundry Smelting Hall</title>
+  <title>Crucible Bimetallic — Foundry Smelting Game</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="foundry-shell">
     <header class="foundry-header">
       <div class="brand">
-        <span class="brand-badge">CB-01</span>
+        <span class="brand-badge">CB-GAME</span>
         <div>
           <h1>Crucible Bimetallic</h1>
-          <p class="subtitle">Foundry Smelting Hall &amp; Dual-Alloy Pouring Simulation</p>
+          <p class="subtitle" id="level-subtitle">Level 1: Apprentice Smelter — Cast 2 Clean Ingots</p>
         </div>
       </div>
 
       <div class="telemetry-bar">
         <div class="telemetry-item">
-          <span class="label">Furnace Temp</span>
-          <span class="value" id="temp-readout">1,180 °C</span>
+          <span class="label">Score</span>
+          <span class="value" id="score-readout">0</span>
         </div>
         <div class="telemetry-item">
-          <span class="label">Crucible Fill</span>
-          <span class="value" id="fill-readout">85%</span>
+          <span class="label">Target</span>
+          <span class="value" id="ingot-readout">0 / 2</span>
         </div>
         <div class="telemetry-item">
-          <span class="label">Alloy Pair</span>
-          <span class="value" id="alloy-readout">Cu / Fe</span>
+          <span class="label">Temp</span>
+          <span class="value" id="temp-readout">1,050 °C</span>
         </div>
         <div class="telemetry-item">
-          <span class="label">Ingots Cast</span>
-          <span class="value" id="ingot-readout">0</span>
+          <span class="label">Latch</span>
+          <span class="value latch-off" id="latch-readout">DISARMED</span>
         </div>
       </div>
     </header>
@@ -41,31 +41,29 @@
       <canvas id="foundry-canvas"></canvas>
 
       <aside class="control-panel">
-        <h2>Smelting Controls</h2>
+        <h2>Foundry Controls</h2>
 
-        <div class="control-group">
-          <label for="alloy-select">Bimetallic Charge</label>
-          <select id="alloy-select">
-            <option value="cu-fe">Copper (Cu) + Iron (Fe)</option>
-            <option value="au-ag">Gold (Au) + Silver (Ag)</option>
-            <option value="bz-st">Bronze + Carbon Steel</option>
-          </select>
+        <div class="status-box" id="status-box">
+          Arm the Circuit Latch, skim slag into the Slag Pit, and pour within the green bimetallic band!
         </div>
 
         <div class="control-group">
-          <label for="heat-slider">Bellows / Induction Power</label>
-          <input type="range" id="heat-slider" min="20" max="100" value="65" />
+          <label for="heat-slider">Bellows Draft Lever (<span id="heat-val">55%</span>)</label>
+          <input type="range" id="heat-slider" min="10" max="100" value="55" />
         </div>
 
         <div class="button-stack">
-          <button id="pour-btn" class="btn btn-primary">Hold to Tilt &amp; Pour</button>
-          <button id="skim-btn" class="btn btn-secondary">Skim Slag</button>
-          <button id="recharge-btn" class="btn btn-ghost">Recharge Crucible</button>
+          <button id="latch-btn" class="btn btn-latch">SET Circuit Latch (A)</button>
+          <button id="skim-btn" class="btn btn-secondary">Skim Slag to Pit (S)</button>
+          <button id="pour-btn" class="btn btn-primary">Hold to Tilt &amp; Pour (Space)</button>
+          <button id="recharge-btn" class="btn btn-ghost">Recharge Crucible (R)</button>
         </div>
 
-        <p class="hint">
-          Tip: Hold <strong>Space</strong> to pour, <strong>S</strong> to skim slag, or <strong>R</strong> to recharge.
-        </p>
+        <div class="legend">
+          <div><span class="dot dot-green"></span> Optimal Bimetallic Band</div>
+          <div><span class="dot dot-amber"></span> Slag Contamination Risk</div>
+          <div><span class="dot dot-red"></span> Thermal Trip / Overheat</div>
+        </div>
       </aside>
     </main>
   </div>
