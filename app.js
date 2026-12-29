@@ -69,6 +69,10 @@
     moldFill: 0,
     thermalStringBend: 0,
     isDraggingString: false,
+    secondaryLatchArmed: false,
+    secondaryStripBend: 0,
+    secondaryLatchPulse: 0,
+    secondaryTargetsDone: 0,
     slagCrusts: [],
     slagSpawnTimer: 3.5,
     waterHeight: 0,
@@ -155,10 +159,21 @@
       state.crucibleFill = 0.92;
       state.slagLevel = 0.25;
       state.latchArmed = false;
+      state.secondaryLatchArmed = false;
+      state.secondaryStripBend = 0;
+      state.secondaryLatchPulse = 0;
+      state.secondaryTargetsDone = 0;
+      state.waterHeight = 0;
+      state.waterSurgeTimer = 10;
+      state.slagCrusts = [];
       setStatus(`Promoted to ${currentLevel().name}!`);
     } else {
       state.score += 200;
       state.ingotsCast = 0;
+      state.secondaryTargetsDone = 0;
+      state.secondaryLatchArmed = false;
+      state.waterHeight = 0;
+      state.waterSurgeTimer = 10;
       state.levelIdx = 0;
       setStatus("Mastery Complete! (+200 bonus). Starting new foundry shift.");
     }
@@ -178,6 +193,12 @@
     }
     if (!state.isDraggingString && state.thermalStringBend > 0) {
       state.thermalStringBend = Math.max(0, state.thermalStringBend - dt * 0.45);
+    }
+    if (state.secondaryStripBend > 0 && state.levelIdx === 1 && !state.secondaryLatchArmed) {
+      state.secondaryStripBend = Math.max(0, state.secondaryStripBend - dt * 0.22);
+    }
+    if (state.secondaryLatchPulse > 0) {
+      state.secondaryLatchPulse = Math.max(0, state.secondaryLatchPulse - dt * 1.4);
     }
 
     // Bimetallic thermal trip & auto-latch at exact required heat threshold
@@ -213,8 +234,9 @@
       }
     }
 
-    // Pouring gated by Circuit Latch
-    const canPour = state.latchArmed && !state.thermalTripped && state.crucibleFill > 0.02;
+    // Pouring gated by Circuit Latch (Level 2 also requires secondary bimetallic latch)
+    const dualReady = state.levelIdx !== 1 || state.secondaryLatchArmed;
+    const canPour = state.latchArmed && dualReady && !state.thermalTripped && state.crucibleFill > 0.02;
     const targetTilt = state.isPouring && canPour ? 0.58 : 0;
     state.tiltAngle += (targetTilt - state.tiltAngle) * Math.min(1, dt * 5);
 
@@ -238,9 +260,19 @@
           state.ingotsCast += 1;
           state.score += 100;
           state.waterHeight = Math.max(0, state.waterHeight - 30);
-          setStatus(`Clean ${lvl.alloy} ingot cast! (+100 pts, water pumped down)`);
-          if (state.ingotsCast >= lvl.targetIngots) {
-            advanceLevel();
+          if (state.levelIdx === 1) {
+            state.secondaryLatchArmed = false;
+            state.secondaryStripBend = 0;
+            state.secondaryTargetsDone = Math.min(2, state.secondaryTargetsDone + 1);
+            setStatus(`Dual-lane ${lvl.alloy} ingot cast! (+100 pts, water pumped down)`);
+            if (state.ingotsCast >= lvl.targetIngots && state.secondaryTargetsDone >= 2) {
+              advanceLevel();
+            }
+          } else {
+            setStatus(`Clean ${lvl.alloy} ingot cast! (+100 pts, water pumped down)`);
+            if (state.ingotsCast >= lvl.targetIngots) {
+              advanceLevel();
+            }
           }
         } else {
           state.score = Math.max(0, state.score - 40);
@@ -354,6 +386,23 @@
         state.latchPulse = 1;
         p.interactTimer = 0.5;
         setStatus("Circuit Latch triggered by player contact!");
+      }
+    }
+
+    // Level 2: Direct collision with Secondary Bimetallic Valve (Right Split Lane)
+    if (state.levelIdx === 1) {
+      const secX = state.width * 0.72;
+      const secY = state.height * 0.34;
+      if (Math.hypot(p.x - secX, (p.y - 30) - secY) < 56) {
+        if (state.temperature >= lvl.minTemp && !state.secondaryLatchArmed) {
+          state.secondaryStripBend = Math.min(1, state.secondaryStripBend + dt * 1.4);
+          if (state.secondaryStripBend >= 0.85) {
+            state.secondaryLatchArmed = true;
+            state.secondaryLatchPulse = 1;
+            state.score += 50;
+            setStatus("Secondary Bimetallic Valve ACTIVE! Dual-lane pour unlocked (+50 pts).");
+          }
+        }
       }
     }
 
@@ -732,6 +781,9 @@
       { id: "latch", label: "[E] Toggle Latch", x: w * 0.42 },
       { id: "pour", label: "[E] Pour / Tilt", x: w * 0.56 }
     ];
+    if (state.levelIdx === 1) {
+      stations.push({ id: "sec-valve", label: "[E] Bend Valve Strip", x: w * 0.72 });
+    }
     const submerged = state.waterHeight >= 32;
     if (!submerged) {
       for (const lv of state.lowerLevers) {
@@ -790,6 +842,21 @@
       } else {
         state.isPouring = !state.isPouring;
         setStatus(state.isPouring ? "Pouring molten bimetallic alloy..." : "Pouring stopped.");
+      }
+    } else if (st.id === "sec-valve") {
+      const lvl = currentLevel();
+      if (state.temperature < lvl.minTemp) {
+        setStatus(`Too cold (${Math.round(state.temperature)} °C)! Heat furnace to ${lvl.minTemp} °C for secondary strip.`);
+      } else {
+        state.secondaryStripBend = Math.min(1, state.secondaryStripBend + 0.5);
+        if (state.secondaryStripBend >= 0.85 && !state.secondaryLatchArmed) {
+          state.secondaryLatchArmed = true;
+          state.secondaryLatchPulse = 1;
+          state.score += 50;
+          setStatus("Secondary Bimetallic Valve ACTIVE! Dual-lane pour unlocked (+50 pts).");
+        } else if (!state.secondaryLatchArmed) {
+          setStatus("Bending Secondary Bimetallic Valve... press [E] again!");
+        }
       }
     } else if (st.id === "drain-lever") {
       state.waterHeight = Math.max(0, state.waterHeight - 45);
@@ -943,12 +1010,18 @@
   }
 
   function getPlatforms(w, h) {
-    return [
+    const plats = [
       { x: w * 0.08, y: h * 0.64, w: 140, h: 12 },
       { x: w * 0.08, y: h * 0.44, w: 150, h: 12 },
       { x: w * 0.24, y: h * 0.68, w: 130, h: 12 },
       { x: w * 0.52, y: h * 0.66, w: 140, h: 12 }
     ];
+    if (state.levelIdx === 1) {
+      // Split-lane catwalks leading to Right Secondary Bimetallic Valve
+      plats.push({ x: w * 0.64, y: h * 0.50, w: 150, h: 12 });
+      plats.push({ x: w * 0.34, y: h * 0.50, w: 110, h: 12 });
+    }
+    return plats;
   }
 
   function drawPlatforms(w, h) {
@@ -1031,27 +1104,122 @@
     }
   }
 
-  function drawGuidedOverlay() {
-    if (state.levelIdx !== 0) return;
+  function drawSecondaryBimetallicLane(w, h) {
+    if (state.levelIdx !== 1) return;
+    const sx = w * 0.72;
+    const sy = h * 0.34;
+    const active = state.secondaryLatchArmed;
+    const bend = state.secondaryStripBend * 22;
+
+    // Split-lane visual divider banner
     ctx.save();
-    ctx.fillStyle = "rgba(18, 15, 13, 0.84)";
-    ctx.strokeStyle = "#ffb347";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255, 179, 71, 0.25)";
+    ctx.setLineDash([8, 8]);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(16, 16, 330, 74, 6);
+    ctx.moveTo(w * 0.48, h * 0.14);
+    ctx.lineTo(w * 0.48, h * 0.82);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "rgba(255, 179, 71, 0.65)";
+    ctx.font = "bold 10px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("LANE A: PRIMARY THERMAL", w * 0.24, h * 0.14);
+    ctx.fillText("LANE B: SECONDARY VALVE", w * 0.72, h * 0.14);
+
+    // Secondary Bimetallic Valve panel
+    ctx.fillStyle = "rgba(20, 17, 15, 0.9)";
+    ctx.strokeStyle = active ? "#5ce68a" : "#5c4d42";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(sx - 76, sy - 42, 152, 84, 6);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "#ffb347";
-    ctx.font = "bold 11px Segoe UI, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("LEVEL 1 OBJECTIVE: ACTIVATE 2 CIRCUIT LATCHES", 28, 34);
+    ctx.fillStyle = active ? "#5ce68a" : "#ffb347";
+    ctx.font = "bold 10px Segoe UI, sans-serif";
+    ctx.fillText("SECONDARY BIMETALLIC", sx, sy - 24);
 
-    ctx.fillStyle = "#e6d8cc";
-    ctx.font = "11px Segoe UI, sans-serif";
-    ctx.fillText("1. Keep slag skimmed (<45%) using Thermal Strings [E]/Drag", 28, 52);
-    ctx.fillText("2. Heat Furnace (980-1220 C) to activate Circuit Latches", 28, 68);
+    // Bendable bimetallic strip
+    ctx.strokeStyle = active ? "#5ce68a" : "#f5b82e";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(sx - 48, sy);
+    ctx.quadraticCurveTo(sx, sy + bend, sx + 48, sy - bend * 0.5);
+    ctx.stroke();
+
+    ctx.fillStyle = "#d9cbbd";
+    ctx.font = "10px Consolas, monospace";
+    ctx.fillText(active ? "VALVE LATCH: ACTIVE" : "TOUCH / [E] BEND", sx, sy + 28);
+
+    // Energized trace to Crucible
+    ctx.strokeStyle = active ? "#5ce68a" : "#3a322d";
+    ctx.lineWidth = active ? 3 : 2;
+    if (active) {
+      ctx.shadowColor = "#5ce68a";
+      ctx.shadowBlur = 10 + state.secondaryLatchPulse * 14;
+    }
+    ctx.beginPath();
+    ctx.moveTo(sx - 76, sy);
+    ctx.lineTo(w * 0.48 + 58, sy);
+    ctx.lineTo(w * 0.48 + 58, h * 0.52 - 55);
+    ctx.stroke();
+
+    if (state.secondaryLatchPulse > 0.05) {
+      ctx.globalAlpha = Math.min(1, state.secondaryLatchPulse * 1.4);
+      ctx.fillStyle = "#5ce68a";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.fillText("DUAL LATCH ACTIVE!", sx, sy - 52 - (1 - state.secondaryLatchPulse) * 8);
+    }
     ctx.restore();
+  }
+
+  function drawGuidedOverlay() {
+    if (state.levelIdx === 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 15, 13, 0.84)";
+      ctx.strokeStyle = "#ffb347";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(16, 16, 330, 74, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffb347";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("LEVEL 1 OBJECTIVE: ACTIVATE 2 CIRCUIT LATCHES", 28, 34);
+
+      ctx.fillStyle = "#e6d8cc";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText("1. Keep slag skimmed (<45%) using Thermal Strings [E]/Drag", 28, 52);
+      ctx.fillText("2. Heat Furnace (980-1220 C) to activate Circuit Latches", 28, 68);
+      ctx.restore();
+    } else if (state.levelIdx === 1) {
+      const lvl = currentLevel();
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 15, 13, 0.86)";
+      ctx.strokeStyle = "#f5b82e";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(16, 16, 355, 86, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f5b82e";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("LEVEL 2: DUAL-TARGET SPLIT-LANE CHALLENGE", 28, 34);
+
+      ctx.fillStyle = "#e6d8cc";
+      ctx.font = "11px Consolas, monospace";
+      ctx.fillText(`Target A (Ingots Cast):   ${state.ingotsCast} / ${lvl.targetIngots}`, 28, 52);
+      ctx.fillText(`Target B (Dual Valves):   ${state.secondaryTargetsDone} / 2`, 28, 68);
+      ctx.fillStyle = "#7dd3fc";
+      ctx.fillText(`Lower Levers: ${state.waterHeight >= 32 ? "SUBMERGED" : "ACCESSIBLE"} | Water: ${Math.round(state.waterHeight)}px`, 28, 86);
+      ctx.restore();
+    }
   }
 
   function render() {
@@ -1060,6 +1228,7 @@
     drawPlatforms(w, h);
     drawFurnaceAndSlagPit(w, h);
     drawBimetallicStripAndCircuit(w, h);
+    drawSecondaryBimetallicLane(w, h);
     drawThermalStringsMechanism(w, h);
     drawCrucible(w, h);
     drawIngotMold(w, h);
@@ -1149,6 +1318,14 @@
       { id: "latch", x: w * 0.16, y: h * 0.24, r: 85 },
       { id: "pour", x: w * 0.48, y: h * 0.55, r: 95 }
     ];
+    if (state.levelIdx === 1) {
+      hitboxes.push({ id: "sec-valve", x: w * 0.72, y: h * 0.34, r: 76 });
+    }
+    if (state.waterHeight < 32) {
+      for (const lv of state.lowerLevers) {
+        hitboxes.push({ id: lv.id, x: w * lv.xRatio, y: h * 0.80, r: 34 });
+      }
+    }
     for (const hb of hitboxes) {
       if (Math.hypot(mx - hb.x, my - hb.y) <= hb.r) return hb.id;
     }
@@ -1211,15 +1388,32 @@
     } else if (id === "pour") {
       if (!state.latchArmed) {
         setStatus("Cannot pour: Circuit Latch is DISARMED. Click Latch or press L/E.");
+      } else if (state.levelIdx === 1 && !state.secondaryLatchArmed) {
+        setStatus("Level 2 Dual-Target: Activate Secondary Bimetallic Valve on Lane B first!");
       } else {
         state.isPouring = !state.isPouring;
         setStatus(state.isPouring ? "Pouring molten bimetallic alloy..." : "Pouring stopped.");
       }
-    } else if (st.id === "drain-lever") {
+    } else if (id === "sec-valve") {
+      const lvl = currentLevel();
+      if (state.temperature < lvl.minTemp) {
+        setStatus(`Too cold (${Math.round(state.temperature)} °C)! Heat furnace to ${lvl.minTemp} °C for secondary strip.`);
+      } else {
+        state.secondaryStripBend = Math.min(1, state.secondaryStripBend + 0.5);
+        if (state.secondaryStripBend >= 0.85 && !state.secondaryLatchArmed) {
+          state.secondaryLatchArmed = true;
+          state.secondaryLatchPulse = 1;
+          state.score += 50;
+          setStatus("Secondary Bimetallic Valve ACTIVE! Dual-lane pour unlocked (+50 pts).");
+        } else if (!state.secondaryLatchArmed) {
+          setStatus("Bending Secondary Bimetallic Valve... click again or press [E]!");
+        }
+      }
+    } else if (id === "drain-lever") {
       state.waterHeight = Math.max(0, state.waterHeight - 45);
       state.score += 30;
       setStatus("Emergency Drain Lever pulled! Water pumped down (+30 pts).");
-    } else if (st.id === "aux-lever") {
+    } else if (id === "aux-lever") {
       const lvl = currentLevel();
       state.temperature = (lvl.minTemp + lvl.maxTemp) / 2;
       state.score += 30;
