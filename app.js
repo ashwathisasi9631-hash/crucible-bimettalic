@@ -72,6 +72,10 @@
     slagCrusts: [],
     slagSpawnTimer: 3.5,
     waterHeight: 0,
+    lowerLevers: [
+      { id: "drain-lever", label: "Drain Lever", xRatio: 0.64, pulled: false },
+      { id: "aux-lever", label: "Aux Heat Lever", xRatio: 0.76, pulled: false }
+    ],
     sparks: [],
     keys: { left: false, right: false, jump: false, interact: false },
     player: {
@@ -695,12 +699,19 @@
   }
 
   function getStations(w) {
-    return [
+    const stations = [
       { id: "bellows", label: "[E] Boost Bellows", x: w * 0.16 },
       { id: "slag", label: "[E] Skim Slag", x: w * 0.31 },
       { id: "latch", label: "[E] Toggle Latch", x: w * 0.42 },
       { id: "pour", label: "[E] Pour / Tilt", x: w * 0.56 }
     ];
+    const submerged = state.waterHeight >= 32;
+    if (!submerged) {
+      for (const lv of state.lowerLevers) {
+        stations.push({ id: lv.id, label: `[E] Pull ${lv.label}`, x: w * lv.xRatio });
+      }
+    }
+    return stations;
   }
 
   function getNearbyStation() {
@@ -753,6 +764,15 @@
         state.isPouring = !state.isPouring;
         setStatus(state.isPouring ? "Pouring molten bimetallic alloy..." : "Pouring stopped.");
       }
+    } else if (st.id === "drain-lever") {
+      state.waterHeight = Math.max(0, state.waterHeight - 45);
+      state.score += 30;
+      setStatus("Emergency Drain Lever pulled! Water pumped down (+30 pts).");
+    } else if (st.id === "aux-lever") {
+      const lvl = currentLevel();
+      state.temperature = (lvl.minTemp + lvl.maxTemp) / 2;
+      state.score += 30;
+      setStatus("Aux Heat Lever pulled! Furnace stabilized in target band (+30 pts).");
     }
   }
 
@@ -942,6 +962,40 @@
     ctx.restore();
   }
 
+  function drawLowerLevers(w, h) {
+    const floorY = h * 0.82;
+    const submerged = state.waterHeight >= 32;
+    for (const lv of state.lowerLevers) {
+      const lx = w * lv.xRatio;
+      ctx.save();
+      ctx.fillStyle = "#2b2420";
+      ctx.strokeStyle = submerged ? "#4a5a66" : "#ffb347";
+      ctx.lineWidth = 2;
+      ctx.fillRect(lx - 14, floorY - 10, 28, 10);
+      ctx.strokeRect(lx - 14, floorY - 10, 28, 10);
+
+      // Lever shaft
+      ctx.strokeStyle = submerged ? "#5c6e7d" : "#d9cbbd";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(lx, floorY - 10);
+      ctx.lineTo(lx + (submerged ? -8 : 10), floorY - 34);
+      ctx.stroke();
+
+      // Lever knob
+      ctx.fillStyle = submerged ? "#5c6e7d" : "#ff8c24";
+      ctx.beginPath();
+      ctx.arc(lx + (submerged ? -8 : 10), floorY - 34, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = submerged ? "#ff6b57" : "#ffb347";
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(submerged ? "SUBMERGED" : lv.label.toUpperCase(), lx, floorY + 14);
+      ctx.restore();
+    }
+  }
+
   function render() {
     const { width: w, height: h } = state;
     drawHallBackground(w, h);
@@ -951,6 +1005,7 @@
     drawThermalStringsMechanism(w, h);
     drawCrucible(w, h);
     drawIngotMold(w, h);
+    drawLowerLevers(w, h);
     drawSlagCrusts(h);
     drawRisingWater(w, h);
     drawPlayer();
@@ -1101,6 +1156,15 @@
         state.isPouring = !state.isPouring;
         setStatus(state.isPouring ? "Pouring molten bimetallic alloy..." : "Pouring stopped.");
       }
+    } else if (st.id === "drain-lever") {
+      state.waterHeight = Math.max(0, state.waterHeight - 45);
+      state.score += 30;
+      setStatus("Emergency Drain Lever pulled! Water pumped down (+30 pts).");
+    } else if (st.id === "aux-lever") {
+      const lvl = currentLevel();
+      state.temperature = (lvl.minTemp + lvl.maxTemp) / 2;
+      state.score += 30;
+      setStatus("Aux Heat Lever pulled! Furnace stabilized in target band (+30 pts).");
     }
   });
 })();
