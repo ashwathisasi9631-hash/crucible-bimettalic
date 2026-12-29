@@ -66,6 +66,8 @@
     tiltAngle: 0,
     isPouring: false,
     moldFill: 0,
+    thermalStringBend: 0,
+    isDraggingString: false,
     sparks: [],
     keys: { left: false, right: false, jump: false, interact: false },
     player: {
@@ -160,9 +162,12 @@
     const targetTemp = 780 + state.heatPower * 6.2;
     state.temperature += (targetTemp - state.temperature) * Math.min(1, dt * 1.4);
 
-    // Slag buildup
+    // Slag buildup & thermal string relaxation
     if (state.crucibleFill > 0.1) {
       state.slagLevel = Math.min(1, state.slagLevel + lvl.slagRate * dt);
+    }
+    if (!state.isDraggingString && state.thermalStringBend > 0) {
+      state.thermalStringBend = Math.max(0, state.thermalStringBend - dt * 0.45);
     }
 
     // Bimetallic thermal trip check
@@ -557,7 +562,14 @@
       heatVal.textContent = `${state.heatPower}%`;
       setStatus(`Bellows adjusted to ${state.heatPower}%.`);
     } else if (st.id === "slag") {
-      skimSlag();
+      state.thermalStringBend = Math.min(1, state.thermalStringBend + 0.42);
+      if (state.thermalStringBend >= 0.75) {
+        skimSlag();
+        state.score += 10;
+        setStatus("Thermal strings bent! Molten Slag Bimetallic Gate activated (+25 pts).");
+      } else {
+        setStatus("Bending thermal strings... press [E] again or drag to activate!");
+      }
     } else if (st.id === "latch") {
       toggleLatch();
     } else if (st.id === "pour") {
@@ -642,11 +654,54 @@
     }
   }
 
+  function drawThermalStringsMechanism(w, h) {
+    const mx = w * 0.31;
+    const my = h * 0.56;
+    const bendPx = state.thermalStringBend * 36;
+    const active = state.thermalStringBend >= 0.75;
+
+    // Frame
+    ctx.fillStyle = "rgba(22, 18, 15, 0.9)";
+    ctx.strokeStyle = active ? "#5ce68a" : "#5c4d42";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(mx - 62, my - 42, 124, 84, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = active ? "#5ce68a" : "#ffb347";
+    ctx.font = "bold 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("THERMAL STRINGS", mx, my - 25);
+
+    // Two bimetallic thermal strings that bend when pulled
+    for (let i = -1; i <= 1; i += 2) {
+      const sy = my + i * 11;
+      ctx.strokeStyle = active ? "#5ce68a" : "#ff8c24";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(mx - 46, sy);
+      ctx.quadraticCurveTo(mx, sy + bendPx, mx + 46, sy);
+      ctx.stroke();
+    }
+
+    // Pull handle node
+    ctx.fillStyle = active ? "#5ce68a" : "#ffd27d";
+    ctx.beginPath();
+    ctx.arc(mx, my + bendPx * 0.5, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#9e8f82";
+    ctx.font = "10px Consolas, monospace";
+    ctx.fillText(active ? "SLAG GATE OPEN" : "DRAG / [E] BEND", mx, my + 34);
+  }
+
   function render() {
     const { width: w, height: h } = state;
     drawHallBackground(w, h);
     drawFurnaceAndSlagPit(w, h);
     drawBimetallicStripAndCircuit(w, h);
+    drawThermalStringsMechanism(w, h);
     drawCrucible(w, h);
     drawIngotMold(w, h);
     drawPlayer();
@@ -739,8 +794,35 @@
 
   canvas.addEventListener("mousemove", (e) => {
     const rect = canvas.getBoundingClientRect();
-    const hit = getStationAtPoint(e.clientX - rect.left, e.clientY - rect.top);
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    if (state.isDraggingString) {
+      const centerY = state.height * 0.56;
+      state.thermalStringBend = Math.max(0, Math.min(1, (my - centerY) / 48));
+      if (state.thermalStringBend >= 0.75 && state.slagLevel > 0.05) {
+        skimSlag();
+        state.score += 10;
+        setStatus("Thermal strings bent! Molten Slag Bimetallic Gate activated (+25 pts).");
+      }
+      return;
+    }
+    const hit = getStationAtPoint(mx, my);
     canvas.style.cursor = hit ? "pointer" : "default";
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const sx = state.width * 0.31;
+    const sy = state.height * 0.56;
+    if (Math.hypot(mx - sx, my - sy) <= 68) {
+      state.isDraggingString = true;
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    state.isDraggingString = false;
   });
 
   canvas.addEventListener("click", (e) => {
