@@ -562,13 +562,19 @@
       heatVal.textContent = `${state.heatPower}%`;
       setStatus(`Bellows adjusted to ${state.heatPower}%.`);
     } else if (st.id === "slag") {
-      state.thermalStringBend = Math.min(1, state.thermalStringBend + 0.42);
+      const lvl = currentLevel();
+      if (state.temperature < lvl.minTemp) {
+        setStatus(`Too cold (${Math.round(state.temperature)} °C)! Heat furnace to ${lvl.minTemp} °C so thermal strips bend.`);
+        return;
+      }
+      const heatFactor = Math.min(1.4, (state.temperature - lvl.minTemp) / 160 + 0.5);
+      state.thermalStringBend = Math.min(1, state.thermalStringBend + 0.42 * heatFactor);
       if (state.thermalStringBend >= 0.75) {
         skimSlag();
         state.score += 10;
-        setStatus("Thermal strings bent! Molten Slag Bimetallic Gate activated (+25 pts).");
+        setStatus("Thermal strips bent under heat! Molten Slag Gate activated (+25 pts).");
       } else {
-        setStatus("Bending thermal strings... press [E] again or drag to activate!");
+        setStatus("Bending thermal strips... press [E] again or drag to activate!");
       }
     } else if (st.id === "latch") {
       toggleLatch();
@@ -797,12 +803,18 @@
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     if (state.isDraggingString) {
+      const lvl = currentLevel();
+      if (state.temperature < lvl.minTemp) {
+        setStatus(`Too cold (${Math.round(state.temperature)} °C)! Heat furnace to ${lvl.minTemp} °C to bend strips.`);
+        state.thermalStringBend = 0.1;
+        return;
+      }
       const centerY = state.height * 0.56;
       state.thermalStringBend = Math.max(0, Math.min(1, (my - centerY) / 48));
       if (state.thermalStringBend >= 0.75 && state.slagLevel > 0.05) {
         skimSlag();
         state.score += 10;
-        setStatus("Thermal strings bent! Molten Slag Bimetallic Gate activated (+25 pts).");
+        setStatus("Thermal strips bent under heat! Molten Slag Gate activated (+25 pts).");
       }
       return;
     }
