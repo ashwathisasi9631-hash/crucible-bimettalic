@@ -66,7 +66,18 @@
     tiltAngle: 0,
     isPouring: false,
     moldFill: 0,
-    sparks: []
+    sparks: [],
+    keys: { left: false, right: false, jump: false, interact: false },
+    player: {
+      x: 240,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: true,
+      animTime: 0,
+      interactTimer: 0
+    }
   };
 
   function currentLevel() {
@@ -224,6 +235,44 @@
       s.life -= dt;
       if (s.life <= 0) state.sparks.splice(i, 1);
     }
+
+    // Player movement & physics
+    const p = state.player;
+    const floorY = state.height * 0.82;
+    const speed = 260;
+    if (state.keys.left) {
+      p.vx = -speed;
+      p.facing = -1;
+    } else if (state.keys.right) {
+      p.vx = speed;
+      p.facing = 1;
+    } else {
+      p.vx *= Math.pow(0.001, dt);
+      if (Math.abs(p.vx) < 4) p.vx = 0;
+    }
+
+    if (state.keys.jump && p.onGround) {
+      p.vy = -440;
+      p.onGround = false;
+    }
+
+    p.vy += 1100 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    if (p.y >= floorY) {
+      p.y = floorY;
+      p.vy = 0;
+      p.onGround = true;
+    }
+
+    p.x = Math.max(36, Math.min(state.width - 36, p.x));
+    if (Math.abs(p.vx) > 15 && p.onGround) {
+      p.animTime += dt * 10;
+    } else {
+      p.animTime += dt * 2.5;
+    }
+    if (p.interactTimer > 0) p.interactTimer = Math.max(0, p.interactTimer - dt);
 
     // HUD updates
     levelSubtitle.textContent = `${lvl.name} — ${lvl.alloy} (${lvl.minTemp}–${lvl.maxTemp} °C)`;
@@ -472,6 +521,127 @@
     }
   }
 
+  function getStations(w) {
+    return [
+      { id: "bellows", label: "[E] Boost Bellows", x: w * 0.16 },
+      { id: "slag", label: "[E] Skim Slag", x: w * 0.31 },
+      { id: "latch", label: "[E] Toggle Latch", x: w * 0.42 },
+      { id: "pour", label: "[E] Pour / Tilt", x: w * 0.56 }
+    ];
+  }
+
+  function getNearbyStation() {
+    const stations = getStations(state.width);
+    let best = null;
+    let bestDist = 68;
+    for (const st of stations) {
+      const d = Math.abs(state.player.x - st.x);
+      if (d < bestDist) {
+        bestDist = d;
+        best = st;
+      }
+    }
+    return best;
+  }
+
+  function interactWithNearby() {
+    const st = getNearbyStation();
+    state.player.interactTimer = 0.28;
+    if (!st) {
+      setStatus("Move closer to a foundry station (Furnace, Slag Pit, Latch, or Mold) to interact.");
+      return;
+    }
+    if (st.id === "bellows") {
+      state.heatPower = state.heatPower >= 90 ? 35 : Math.min(100, state.heatPower + 15);
+      heatSlider.value = String(state.heatPower);
+      heatVal.textContent = `${state.heatPower}%`;
+      setStatus(`Bellows adjusted to ${state.heatPower}%.`);
+    } else if (st.id === "slag") {
+      skimSlag();
+    } else if (st.id === "latch") {
+      toggleLatch();
+    } else if (st.id === "pour") {
+      if (!state.latchArmed) {
+        setStatus("Cannot pour: Circuit Latch is DISARMED. Toggle Latch first!");
+      } else {
+        state.isPouring = !state.isPouring;
+        setStatus(state.isPouring ? "Pouring molten bimetallic alloy..." : "Pouring stopped.");
+      }
+    }
+  }
+
+  function drawPlayer() {
+    const p = state.player;
+    const isMoving = Math.abs(p.vx) > 15 && p.onGround;
+    const swing = isMoving ? Math.sin(p.animTime) * 10 : 0;
+    const bob = p.onGround ? (isMoving ? Math.abs(Math.cos(p.animTime)) * 3 : Math.sin(p.animTime) * 1.5) : -4;
+    const reach = p.interactTimer > 0 ? 10 : 0;
+
+    ctx.save();
+    ctx.translate(p.x, p.y - bob);
+    ctx.scale(p.facing, 1);
+
+    // Shadow
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.beginPath();
+    ctx.ellipse(0, bob, 16, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Legs
+    ctx.strokeStyle = "#3a322d";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-5, -22);
+    ctx.lineTo(-5 - swing, -2);
+    ctx.moveTo(5, -22);
+    ctx.lineTo(5 + swing, -2);
+    ctx.stroke();
+
+    // Torso (heat-resistant apron)
+    ctx.fillStyle = "#8c4a27";
+    ctx.beginPath();
+    ctx.roundRect(-11, -48, 22, 28, 4);
+    ctx.fill();
+
+    // Arm
+    ctx.strokeStyle = "#d99b66";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(4, -42);
+    ctx.lineTo(12 + reach, -26 - swing * 0.4 - reach * 0.5);
+    ctx.stroke();
+
+    // Helmet & Visor
+    ctx.fillStyle = "#d4a037";
+    ctx.beginPath();
+    ctx.arc(0, -58, 11, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = "#2b2420";
+    ctx.fillRect(-10, -58, 20, 9);
+    ctx.fillStyle = "#7df0a5";
+    ctx.fillRect(2, -56, 7, 4);
+
+    ctx.restore();
+
+    // Interaction prompt
+    const near = getNearbyStation();
+    if (near) {
+      ctx.fillStyle = "rgba(18, 15, 13, 0.88)";
+      ctx.strokeStyle = "#ffb347";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(p.x - 56, p.y - 96, 112, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffb347";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(near.label, p.x, p.y - 81);
+    }
+  }
+
   function render() {
     const { width: w, height: h } = state;
     drawHallBackground(w, h);
@@ -479,6 +649,7 @@
     drawBimetallicStripAndCircuit(w, h);
     drawCrucible(w, h);
     drawIngotMold(w, h);
+    drawPlayer();
     drawSparks();
   }
 
@@ -516,19 +687,37 @@
   window.addEventListener("touchend", stopPour);
 
   window.addEventListener("keydown", (e) => {
-    if (e.code === "Space") {
+    const k = e.key.toLowerCase();
+    if (k === "a" || e.code === "ArrowLeft") {
+      state.keys.left = true;
+    } else if (k === "d" || e.code === "ArrowRight") {
+      state.keys.right = true;
+    } else if (k === "w" || e.code === "ArrowUp" || e.code === "Space") {
       e.preventDefault();
-      startPour();
-    } else if (e.key.toLowerCase() === "a") {
+      state.keys.jump = true;
+    } else if (k === "e") {
+      interactWithNearby();
+    } else if (k === "l") {
       toggleLatch();
-    } else if (e.key.toLowerCase() === "s") {
+    } else if (k === "k") {
       skimSlag();
-    } else if (e.key.toLowerCase() === "r") {
+    } else if (k === "p") {
+      startPour();
+    } else if (k === "r") {
       rechargeCrucible();
     }
   });
 
   window.addEventListener("keyup", (e) => {
-    if (e.code === "Space") stopPour();
+    const k = e.key.toLowerCase();
+    if (k === "a" || e.code === "ArrowLeft") {
+      state.keys.left = false;
+    } else if (k === "d" || e.code === "ArrowRight") {
+      state.keys.right = false;
+    } else if (k === "w" || e.code === "ArrowUp" || e.code === "Space") {
+      state.keys.jump = false;
+    } else if (k === "p") {
+      stopPour();
+    }
   });
 })();
