@@ -69,6 +69,8 @@
     moldFill: 0,
     thermalStringBend: 0,
     isDraggingString: false,
+    slagCrusts: [],
+    slagSpawnTimer: 3.5,
     sparks: [],
     keys: { left: false, right: false, jump: false, interact: false },
     player: {
@@ -79,7 +81,8 @@
       facing: 1,
       onGround: true,
       animTime: 0,
-      interactTimer: 0
+      interactTimer: 0,
+      hitTimer: 0
     }
   };
 
@@ -291,6 +294,35 @@
       p.animTime += dt * 2.5;
     }
     if (p.interactTimer > 0) p.interactTimer = Math.max(0, p.interactTimer - dt);
+    if (p.hitTimer > 0) p.hitTimer = Math.max(0, p.hitTimer - dt);
+
+    // Cooling slag crusts (hazards to jump over)
+    state.slagSpawnTimer -= dt;
+    if (state.slagSpawnTimer <= 0) {
+      state.slagSpawnTimer = 4.2 - state.levelIdx * 0.6;
+      const fromLeft = Math.random() < 0.5;
+      state.slagCrusts.push({
+        x: fromLeft ? state.width * 0.31 : state.width * 0.72,
+        vx: fromLeft ? 75 + state.levelIdx * 18 : -(75 + state.levelIdx * 18),
+        w: 32,
+        h: 14
+      });
+    }
+
+    for (let i = state.slagCrusts.length - 1; i >= 0; i--) {
+      const c = state.slagCrusts[i];
+      c.x += c.vx * dt;
+      if (p.hitTimer <= 0 && Math.abs(p.x - c.x) < 22 && p.y > floorY - 18) {
+        p.hitTimer = 1.1;
+        p.vy = -240;
+        p.onGround = false;
+        state.score = Math.max(0, state.score - 20);
+        setStatus("Ouch! Touched a cooling slag crust (-20 pts). Jump over them!");
+      }
+      if (c.x < 40 || c.x > state.width - 40) {
+        state.slagCrusts.splice(i, 1);
+      }
+    }
 
     if (state.latchPulse > 0) {
       state.latchPulse = Math.max(0, state.latchPulse - dt * 1.4);
@@ -366,9 +398,15 @@
     ctx.roundRect(fx - 38, fy - 100 - flicker * 0.2, 76, 70 + flicker * 0.2, [34, 34, 6, 6]);
     ctx.fill();
 
-    // Slag Pit Area
+    // Slag Pit Area with animated glowing molten slag
     const sx = w * 0.31;
     const sy = h * 0.82;
+    const slagGlow = ctx.createRadialGradient(sx, sy - 8, 8, sx, sy - 8, 70);
+    slagGlow.addColorStop(0, `rgba(255, 110, 30, ${0.28 + Math.sin(state.time * 4) * 0.08})`);
+    slagGlow.addColorStop(1, "rgba(255, 80, 10, 0)");
+    ctx.fillStyle = slagGlow;
+    ctx.fillRect(sx - 70, sy - 65, 140, 65);
+
     ctx.fillStyle = "#171310";
     ctx.strokeStyle = "#4a3b31";
     ctx.lineWidth = 2;
@@ -376,14 +414,19 @@
     ctx.strokeRect(sx - 48, sy - 22, 96, 22);
 
     if (state.slagPitFill > 0.02) {
-      ctx.fillStyle = "#4d382b";
-      ctx.fillRect(sx - 45, sy - 20 * state.slagPitFill, 90, 20 * state.slagPitFill);
+      const poolH = 20 * state.slagPitFill;
+      const wave = Math.sin(state.time * 5) * 2;
+      const poolGrad = ctx.createLinearGradient(sx, sy - poolH, sx, sy);
+      poolGrad.addColorStop(0, "#ff9d3b");
+      poolGrad.addColorStop(1, "#7a230b");
+      ctx.fillStyle = poolGrad;
+      ctx.fillRect(sx - 45, sy - poolH + wave * 0.3, 90, poolH - wave * 0.3);
     }
 
     ctx.fillStyle = "#9e8f82";
     ctx.font = "11px Segoe UI, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("SLAG PIT", sx, sy + 16);
+    ctx.fillText("MOLTEN SLAG PIT", sx, sy + 16);
   }
 
   function drawBimetallicStripAndCircuit(w, h) {
@@ -759,6 +802,31 @@
     ctx.fillText(active ? "SLAG GATE OPEN" : "DRAG / [E] BEND", mx, my + 34);
   }
 
+  function drawSlagCrusts(h) {
+    const floorY = h * 0.82;
+    for (const c of state.slagCrusts) {
+      ctx.save();
+      ctx.translate(c.x, floorY - c.h * 0.5);
+      ctx.fillStyle = "#2b221e";
+      ctx.strokeStyle = "#ff6b2b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-c.w / 2, -c.h / 2, c.w, c.h, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing magma crack
+      ctx.strokeStyle = "#ffb347";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(0, -3);
+      ctx.lineTo(8, 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function render() {
     const { width: w, height: h } = state;
     drawHallBackground(w, h);
@@ -767,6 +835,7 @@
     drawThermalStringsMechanism(w, h);
     drawCrucible(w, h);
     drawIngotMold(w, h);
+    drawSlagCrusts(h);
     drawPlayer();
     drawSparks();
   }
