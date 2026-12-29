@@ -19,31 +19,50 @@
 
       <div class="telemetry-bar">
         <div class="telemetry-item">
+          <span class="label">Level</span>
+          <span class="value" id="level-readout">1 / 3</span>
+        </div>
+        <div class="telemetry-item">
           <span class="label">Score</span>
           <span class="value" id="score-readout">0</span>
         </div>
         <div class="telemetry-item">
-          <span class="label">Target</span>
+          <span class="label">Progress</span>
           <span class="value" id="ingot-readout">0 / 2</span>
         </div>
         <div class="telemetry-item">
-          <span class="label">Temp</span>
-          <span class="value" id="temp-readout">1,050 °C</span>
+          <span class="label">Heat Status</span>
+          <span class="value" id="temp-readout">1,050 °C (OK)</span>
         </div>
         <div class="telemetry-item">
-          <span class="label">Latch</span>
+          <span class="label">Circuit Latch</span>
           <span class="value latch-off" id="latch-readout">DISARMED</span>
+        </div>
+        <div class="telemetry-item">
+          <span class="label">Water / Surge</span>
+          <span class="value water" id="water-readout">CALM</span>
         </div>
       </div>
     </header>
 
     <main class="canvas-stage">
       <canvas id="foundry-canvas"></canvas>
+      <div class="hud-banner" id="hud-banner" aria-live="polite"></div>
 
       <aside class="control-panel">
         <h2>Foundry Controls</h2>
 
-        <div class="status-box" id="status-box">
+        <div class="progress-wrap">
+          <div class="progress-label">
+            <span>Level Progress</span>
+            <span id="progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="status-box status-info" id="status-box">
           Move with <strong>A/D</strong> or <strong>Arrows</strong>, <strong>W/Up</strong> to Jump, <strong>E</strong> to Interact with foundry stations!
         </div>
 

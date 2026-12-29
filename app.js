@@ -3,10 +3,15 @@
   const ctx = canvas.getContext("2d");
 
   const levelSubtitle = document.getElementById("level-subtitle");
+  const levelReadout = document.getElementById("level-readout");
   const scoreReadout = document.getElementById("score-readout");
   const ingotReadout = document.getElementById("ingot-readout");
   const tempReadout = document.getElementById("temp-readout");
   const latchReadout = document.getElementById("latch-readout");
+  const waterReadout = document.getElementById("water-readout");
+  const progressPct = document.getElementById("progress-pct");
+  const progressFill = document.getElementById("progress-fill");
+  const hudBanner = document.getElementById("hud-banner");
   const statusBox = document.getElementById("status-box");
 
   const heatSlider = document.getElementById("heat-slider");
@@ -128,8 +133,34 @@
     });
   }
 
-  function setStatus(msg) {
+  let bannerTimer = null;
+  function classifyStatus(msg) {
+    const m = msg.toLowerCase();
+    if (m.includes("trip") || m.includes("burned") || m.includes("ouch") || m.includes("floodwater") || m.includes("contaminated") || m.includes("expired") || m.includes("unlatched")) {
+      return "danger";
+    }
+    if (m.includes("warning") || m.includes("too cold") || m.includes("outside") || m.includes("cannot") || m.includes("disarmed") || m.includes("submerged") || m.includes("surge") || m.includes("out of")) {
+      return "warning";
+    }
+    if (m.includes("active") || m.includes("clean") || m.includes("promoted") || m.includes("complete") || m.includes("skimmed") || m.includes("pumped") || m.includes("stabilized") || m.includes("activated") || m.includes("+")) {
+      return "success";
+    }
+    return "info";
+  }
+
+  function setStatus(msg, tone) {
+    const kind = tone || classifyStatus(msg);
     statusBox.textContent = msg;
+    statusBox.className = `status-box status-${kind}`;
+
+    if (hudBanner && (kind === "success" || kind === "warning" || kind === "danger")) {
+      hudBanner.textContent = msg;
+      hudBanner.className = `hud-banner ${kind} visible`;
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => {
+        hudBanner.classList.remove("visible");
+      }, 2800);
+    }
   }
 
   function toggleLatch() {
@@ -503,18 +534,55 @@
 
     // HUD updates
     levelSubtitle.textContent = `${lvl.name} — ${lvl.alloy} (${lvl.minTemp}–${lvl.maxTemp} °C)`;
+    levelReadout.textContent = `${state.levelIdx + 1} / ${LEVELS.length}`;
     scoreReadout.textContent = String(state.score);
-    ingotReadout.textContent = `${state.ingotsCast} / ${lvl.targetIngots}`;
-    tempReadout.textContent = `${Math.round(state.temperature).toLocaleString()} °C`;
 
-    latchReadout.textContent = state.thermalTripped
-      ? "TRIPPED"
-      : state.latchArmed
-      ? "ARMED"
-      : "DISARMED";
-    latchReadout.className = `value ${state.latchArmed && !state.thermalTripped ? "latch-on" : "latch-off"}`;
+    let progressRatio = state.ingotsCast / lvl.targetIngots;
+    if (state.levelIdx === 1) {
+      progressRatio = (state.ingotsCast / lvl.targetIngots + state.secondaryTargetsDone / 2) / 2;
+      ingotReadout.textContent = `A:${state.ingotsCast}/${lvl.targetIngots} B:${state.secondaryTargetsDone}/2`;
+    } else {
+      ingotReadout.textContent = `${state.ingotsCast} / ${lvl.targetIngots}`;
+    }
+    const pct = Math.min(100, Math.round(progressRatio * 100));
+    progressPct.textContent = `${pct}%`;
+    progressFill.style.width = `${pct}%`;
+
+    const inTempBand = state.temperature >= lvl.minTemp && state.temperature <= lvl.maxTemp;
+    const heatTag = state.thermalTripped ? "OVERHEAT" : inTempBand ? "OPTIMAL" : state.temperature < lvl.minTemp ? "LOW" : "HIGH";
+    tempReadout.textContent = `${Math.round(state.temperature).toLocaleString()} °C (${heatTag})`;
+    tempReadout.className = `value ${state.thermalTripped ? "danger" : inTempBand ? "ok" : "warn"}`;
+
+    if (state.levelIdx === 1) {
+      const bothOn = state.latchArmed && state.secondaryLatchArmed && !state.thermalTripped;
+      latchReadout.textContent = state.thermalTripped
+        ? "TRIPPED"
+        : bothOn
+        ? `DUAL ${state.dualSyncTimer.toFixed(1)}s`
+        : state.latchArmed
+        ? "A:ON / B:OFF"
+        : "DISARMED";
+      latchReadout.className = `value ${bothOn ? "latch-on" : state.latchArmed ? "warn" : "latch-off"}`;
+    } else {
+      latchReadout.textContent = state.thermalTripped
+        ? "TRIPPED"
+        : state.latchArmed
+        ? "ARMED"
+        : "DISARMED";
+      latchReadout.className = `value ${state.latchArmed && !state.thermalTripped ? "latch-on" : "latch-off"}`;
+    }
+
+    if (state.levelIdx === 0) {
+      waterReadout.textContent = "CALM (LVL 1)";
+      waterReadout.className = "value ok";
+    } else {
+      const sub = state.waterHeight >= 32;
+      waterReadout.textContent = `${Math.round(state.waterHeight)}px · ${Math.ceil(state.waterSurgeTimer)}s${sub ? "!" : ""}`;
+      waterReadout.className = `value ${sub ? "danger" : "water"}`;
+    }
+
     latchBtn.classList.toggle("armed", state.latchArmed && !state.thermalTripped);
-    latchBtn.textContent = state.latchArmed ? "RESET Circuit Latch (A)" : "SET Circuit Latch (A)";
+    latchBtn.textContent = state.latchArmed ? "RESET Circuit Latch (L)" : "SET Circuit Latch (L)";
   }
 
   function drawHallBackground(w, h) {
