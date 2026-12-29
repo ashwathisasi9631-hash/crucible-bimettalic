@@ -357,43 +357,46 @@
     if (p.interactTimer > 0) p.interactTimer = Math.max(0, p.interactTimer - dt);
     if (p.hitTimer > 0) p.hitTimer = Math.max(0, p.hitTimer - dt);
 
-    // 10-second water surge timing system
-    state.waterSurgeTimer -= dt;
-    if (state.waterSurgeTimer <= 0) {
-      state.waterSurgeTimer = 10;
-      const surgeAmount = 22 + state.levelIdx * 6;
-      state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + surgeAmount);
-      const submerged = state.waterHeight >= 32;
-      setStatus(
-        submerged
-          ? "10s Water Surge! Lower control levers are now SUBMERGED!"
-          : `10s Water Surge! (+${surgeAmount}px) Lower levers still accessible.`
-      );
-    }
+    // Level 1 is a calm guided starter stage; hazards activate in Level 2+
+    if (state.levelIdx > 0) {
+      // 10-second water surge timing system
+      state.waterSurgeTimer -= dt;
+      if (state.waterSurgeTimer <= 0) {
+        state.waterSurgeTimer = 10;
+        const surgeAmount = 22 + state.levelIdx * 6;
+        state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + surgeAmount);
+        const submerged = state.waterHeight >= 32;
+        setStatus(
+          submerged
+            ? "10s Water Surge! Lower control levers are now SUBMERGED!"
+            : `10s Water Surge! (+${surgeAmount}px) Lower levers still accessible.`
+        );
+      }
 
-    // Rising water system (increases challenge, forces platforming)
-    const waterRate = 2.2 + state.levelIdx * 1.1;
-    state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + waterRate * dt);
-    const waterSurfaceY = floorY - state.waterHeight;
-    if (state.waterHeight > 22 && p.y > waterSurfaceY + 12 && p.hitTimer <= 0) {
-      p.hitTimer = 1.2;
-      p.vy = -260;
-      p.onGround = false;
-      state.score = Math.max(0, state.score - 15);
-      setStatus("Floodwater hazard! (-15 pts) Jump onto the catwalk platforms!");
-    }
+      // Rising water system (increases challenge, forces platforming)
+      const waterRate = 2.2 + state.levelIdx * 1.1;
+      state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + waterRate * dt);
+      const waterSurfaceY = floorY - state.waterHeight;
+      if (state.waterHeight > 22 && p.y > waterSurfaceY + 12 && p.hitTimer <= 0) {
+        p.hitTimer = 1.2;
+        p.vy = -260;
+        p.onGround = false;
+        state.score = Math.max(0, state.score - 15);
+        setStatus("Floodwater hazard! (-15 pts) Jump onto the catwalk platforms!");
+      }
 
-    // Cooling slag crusts (hazards to jump over)
-    state.slagSpawnTimer -= dt;
-    if (state.slagSpawnTimer <= 0) {
-      state.slagSpawnTimer = 4.2 - state.levelIdx * 0.6;
-      const fromLeft = Math.random() < 0.5;
-      state.slagCrusts.push({
-        x: fromLeft ? state.width * 0.31 : state.width * 0.72,
-        vx: fromLeft ? 75 + state.levelIdx * 18 : -(75 + state.levelIdx * 18),
-        w: 32,
-        h: 14
-      });
+      // Cooling slag crusts (hazards to jump over)
+      state.slagSpawnTimer -= dt;
+      if (state.slagSpawnTimer <= 0) {
+        state.slagSpawnTimer = 4.2 - state.levelIdx * 0.6;
+        const fromLeft = Math.random() < 0.5;
+        state.slagCrusts.push({
+          x: fromLeft ? state.width * 0.31 : state.width * 0.72,
+          vx: fromLeft ? 75 + state.levelIdx * 18 : -(75 + state.levelIdx * 18),
+          w: 32,
+          h: 14
+        });
+      }
     }
 
     for (let i = state.slagCrusts.length - 1; i >= 0; i--) {
@@ -1019,6 +1022,29 @@
     }
   }
 
+  function drawGuidedOverlay() {
+    if (state.levelIdx !== 0) return;
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 15, 13, 0.84)";
+    ctx.strokeStyle = "#ffb347";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(16, 16, 330, 74, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffb347";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("LEVEL 1: CALM FOUNDRY TRAINING", 28, 34);
+
+    ctx.fillStyle = "#e6d8cc";
+    ctx.font = "11px Segoe UI, sans-serif";
+    ctx.fillText("1. Heat Furnace (980-1220 C) to auto-engage Circuit Latch", 28, 52);
+    ctx.fillText("2. Bend Thermal Strings [E]/Drag to skim slag, then Pour [P]", 28, 68);
+    ctx.restore();
+  }
+
   function render() {
     const { width: w, height: h } = state;
     drawHallBackground(w, h);
@@ -1033,6 +1059,7 @@
     drawRisingWater(w, h);
     drawPlayer();
     drawSparks();
+    drawGuidedOverlay();
   }
 
   let lastTime = performance.now();
