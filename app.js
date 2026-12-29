@@ -720,4 +720,50 @@
       stopPour();
     }
   });
+
+  // Mouse interaction on canvas stations
+  function getStationAtPoint(mx, my) {
+    const w = state.width;
+    const h = state.height;
+    const hitboxes = [
+      { id: "bellows", x: w * 0.16, y: h * 0.72, r: 75 },
+      { id: "slag", x: w * 0.31, y: h * 0.80, r: 55 },
+      { id: "latch", x: w * 0.16, y: h * 0.24, r: 85 },
+      { id: "pour", x: w * 0.48, y: h * 0.55, r: 95 }
+    ];
+    for (const hb of hitboxes) {
+      if (Math.hypot(mx - hb.x, my - hb.y) <= hb.r) return hb.id;
+    }
+    return null;
+  }
+
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const hit = getStationAtPoint(e.clientX - rect.left, e.clientY - rect.top);
+    canvas.style.cursor = hit ? "pointer" : "default";
+  });
+
+  canvas.addEventListener("click", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const id = getStationAtPoint(e.clientX - rect.left, e.clientY - rect.top);
+    if (!id) return;
+    state.player.interactTimer = 0.28;
+    if (id === "bellows") {
+      state.heatPower = state.heatPower >= 90 ? 35 : Math.min(100, state.heatPower + 15);
+      heatSlider.value = String(state.heatPower);
+      heatVal.textContent = `${state.heatPower}%`;
+      setStatus(`Bellows adjusted to ${state.heatPower}%.`);
+    } else if (id === "slag") {
+      skimSlag();
+    } else if (id === "latch") {
+      toggleLatch();
+    } else if (id === "pour") {
+      if (!state.latchArmed) {
+        setStatus("Cannot pour: Circuit Latch is DISARMED. Click Latch or press L/E.");
+      } else {
+        state.isPouring = !state.isPouring;
+        setStatus(state.isPouring ? "Pouring molten bimetallic alloy..." : "Pouring stopped.");
+      }
+    }
+  });
 })();
