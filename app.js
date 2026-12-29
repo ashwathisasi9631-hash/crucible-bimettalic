@@ -71,6 +71,7 @@
     isDraggingString: false,
     slagCrusts: [],
     slagSpawnTimer: 3.5,
+    waterHeight: 0,
     sparks: [],
     keys: { left: false, right: false, jump: false, interact: false },
     player: {
@@ -222,7 +223,8 @@
         if (inTempBand && cleanSlag) {
           state.ingotsCast += 1;
           state.score += 100;
-          setStatus(`Clean ${lvl.alloy} ingot cast! (+100 pts)`);
+          state.waterHeight = Math.max(0, state.waterHeight - 30);
+          setStatus(`Clean ${lvl.alloy} ingot cast! (+100 pts, water pumped down)`);
           if (state.ingotsCast >= lvl.targetIngots) {
             advanceLevel();
           }
@@ -349,6 +351,18 @@
     }
     if (p.interactTimer > 0) p.interactTimer = Math.max(0, p.interactTimer - dt);
     if (p.hitTimer > 0) p.hitTimer = Math.max(0, p.hitTimer - dt);
+
+    // Rising water system (increases challenge, forces platforming)
+    const waterRate = 2.2 + state.levelIdx * 1.1;
+    state.waterHeight = Math.min(state.height * 0.24, state.waterHeight + waterRate * dt);
+    const waterSurfaceY = floorY - state.waterHeight;
+    if (state.waterHeight > 22 && p.y > waterSurfaceY + 12 && p.hitTimer <= 0) {
+      p.hitTimer = 1.2;
+      p.vy = -260;
+      p.onGround = false;
+      state.score = Math.max(0, state.score - 15);
+      setStatus("Floodwater hazard! (-15 pts) Jump onto the catwalk platforms!");
+    }
 
     // Cooling slag crusts (hazards to jump over)
     state.slagSpawnTimer -= dt;
@@ -901,6 +915,33 @@
     }
   }
 
+  function drawRisingWater(w, h) {
+    if (state.waterHeight <= 1) return;
+    const floorY = h * 0.82;
+    const topY = floorY - state.waterHeight;
+
+    ctx.save();
+    const waterGrad = ctx.createLinearGradient(0, topY, 0, floorY);
+    waterGrad.addColorStop(0, "rgba(45, 165, 220, 0.45)");
+    waterGrad.addColorStop(1, "rgba(18, 75, 115, 0.72)");
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, floorY);
+    ctx.lineTo(0, topY);
+    for (let x = 0; x <= w; x += 24) {
+      const wave = Math.sin(x * 0.03 + state.time * 3.5) * 3;
+      ctx.lineTo(x, topY + wave);
+    }
+    ctx.lineTo(w, floorY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(140, 225, 255, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function render() {
     const { width: w, height: h } = state;
     drawHallBackground(w, h);
@@ -911,6 +952,7 @@
     drawCrucible(w, h);
     drawIngotMold(w, h);
     drawSlagCrusts(h);
+    drawRisingWater(w, h);
     drawPlayer();
     drawSparks();
   }
